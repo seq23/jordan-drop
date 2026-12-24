@@ -1,6 +1,6 @@
 // The storefront Jordan's shoppers see. Everything here is server-rendered; no made-up
 // reviews, ratings, scarcity or discounts anywhere.
-import { html, raw, page, fmtDate } from '../lib/core.js';
+import { html, raw, page, fmtDate, lines } from '../lib/core.js';
 import { usd } from '../lib/money.js';
 import { summary, searchSummary, isFriend } from '../lib/reviews.js';
 import { shopPage, head } from './layout.js';
@@ -11,7 +11,6 @@ const shipLine = (p) => `Ships from ${p.ship_from || 'US'}, ${days(p)}`;
 const img = (src) => (src && src.startsWith('/') ? src : src ? `/img/${src}` : '/art/main.svg');
 const drawn = (src) => !src || src.startsWith('/art/');
 const stars = (n) => '★'.repeat(Math.round(n)) + '☆'.repeat(5 - Math.round(n));
-const lines = (s) => String(s || '').split('\n').map((x) => x.trim()).filter(Boolean);
 export const shareImage = (origin, p) => origin + (p?.share_image ? `/img/${p.share_image}` : p?.is_sample ? `/art/share-${p.slug}.png` : p && !drawn(p.image) ? img(p.image) : '/art/share.png');
 
 export function home({ settings, products, origin, mode, count }) {

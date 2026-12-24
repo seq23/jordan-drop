@@ -19,7 +19,7 @@ const PAGES = {
 <p>${gap(s.contact_email, 'Contact email')}<br>${gap(s.business_address, 'Business mailing address')}</p>`],
 
   privacy: ['Privacy', (s) => html`
-<p>What we collect when you order: your name, email, phone if you give it, shipping address and what you bought. Card details go straight to Stripe and never reach us.</p>
+<p>What we collect when you order: your name, email, phone if you give it, shipping address and what you bought. Card details go straight to Stripe and never reach us. If you order on our Shopify shop, Shopify takes the payment and sends us your name, email, phone, address and what you bought.</p>
 <h2>Who sees it</h2>
 <p>Stripe (payment), the supplier or carrier who ships your order (name and address), and our email provider when we send you an update. We do not sell your information.</p>
 <h2>Cookies</h2>

@@ -10,6 +10,7 @@ import { sendEmail } from './lib/email.js';
 import * as shop from './pages/shop.js';
 import { legal, LEGAL_PATHS } from './pages/legal.js';
 import { admin } from './admin/index.js';
+import { webhook as shopifyWebhook, pullOrders } from './lib/shopify.js';
 
 const BAG_COOKIE = 'bag';
 const cookie = (name, value, maxAge) => `${name}=${value}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${maxAge}`;
@@ -73,6 +74,8 @@ async function storefront(req, env, url, ctx) {
   const { pathname: path } = url;
   const method = req.method;
   const origin = url.origin;
+
+  if (path === '/shopify/webhook' && method === 'POST') return new Response(null, { status: await shopifyWebhook(env, req) });
 
   if (path === '/stripe/webhook' && method === 'POST') {
     const secret = await webhookSecret(env);
@@ -268,6 +271,8 @@ function searchGate(res, env) {
 export default {
   async scheduled(event, env, ctx) {
     ctx.waitUntil(refundOverdue(env));
+    // The backup for Shopify's instant alerts. It does nothing until she connects Shopify.
+    ctx.waitUntil(pullOrders(env));
   },
   async fetch(req, env, ctx) {
     return searchGate(await handle(req, env, ctx), env);

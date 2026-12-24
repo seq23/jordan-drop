@@ -1,5 +1,6 @@
 // Research, Products, Orders and Money.
-import { html, raw, all, one, run, now, DAY, fmtDate, slugify, clip } from '../lib/core.js';
+import { html, raw, all, one, run, now, DAY, fmtDate, slugify, clip, getSetting } from '../lib/core.js';
+import { connection, publishProduct, pullOrders, sendTracking } from '../lib/shopify.js';
 import { hidden } from '../pages/layout.js';
 import { usd, parseCents, marginPct, cardFee, profit } from '../lib/money.js';
 import { dueBy, cancelBy, isLate, mustCancel, missedNewDate, delayOrder, delayReply, refundOrder, advance, getOrder, paidOrders, SHIPPABLE } from '../lib/orders.js';
@@ -102,6 +103,7 @@ const dollars = (c) => (c > 0 ? (c / 100).toFixed(2) : '');
 
 async function productForm(ctx, p, { note = '', bad = false } = {}) {
   const need = missing(p);
+  const shopify = p.status === 'live' && !p.is_sample && (await connection(ctx.env));
   const keep = p.price_cents - p.cost_cents - cardFee(p.price_cents);
   const text = (name, label, value, hint = '', extra = '') => html`<label for="${name}">${label}${hint ? html` <small>${hint}</small>` : ''}</label><input id="${name}" name="${name}" value="${value}"${raw(extra)}>`;
   const area = (name, label, value, hint = '') => html`<label for="${name}">${label}${hint ? html` <small>${hint}</small>` : ''}</label><textarea id="${name}" name="${name}" rows="4">${value}</textarea>`;
@@ -133,6 +135,8 @@ ${text('supplier_url', 'Link where you order it', p.supplier_url, '', ' inputmod
 ${p.status === 'live'
     ? post(ctx, `/admin/products/${p.id}/hide`, 'Take it off my shop', { link: true })
     : need.length ? html`<p class="hint">Before you can publish, add ${need.join(', ')}.</p>` : post(ctx, `/admin/products/${p.id}/publish`, 'Publish to my shop', { full: true })}
+${shopify ? html`<div class="card"><h2>Shopify</h2>${post(ctx, `/admin/products/${p.id}/shopify`, p.shopify_id ? 'Update it on Shopify' : 'Put it on Shopify', { full: true })}</div>` : ''}
+${p.shopify_id ? html`<p class="hint">This box is also on Shopify. Taking it off your shop here does not take it off there. Do that in Shopify too.</p>` : ''}
 <h2>Find it to buy</h2>${searchLinks(p.name)}
 ${post(ctx, `/admin/products/${p.id}/remove`, 'Delete this product', { link: true })}` });
 }
@@ -199,6 +203,10 @@ async function productRoutes(ctx, id, action) {
     await run(env, "UPDATE products SET status='draft' WHERE id=?1", p.id);
     return go(`/admin/products/${p.id}`, 'hidden');
   }
+  if (action === 'shopify') {
+    const r = await publishProduct(env, p, ctx.origin);
+    return productForm(ctx, await getProduct(env, p.id), { note: r.say, bad: !r.ok });
+  }
   // Retired, not erased: past orders and reviews still point at it.
   if (action === 'remove') {
     await run(env, "UPDATE products SET status='archived' WHERE id=?1", p.id);
@@ -207,19 +215,25 @@ async function productRoutes(ctx, id, action) {
   return notFound(ctx);
 }
 
+// Orders from another shop: that shop holds her buyer's money and talks to her buyer.
+const FROM = { shopify: 'Shopify' };
 const itemLines = (o) => JSON.parse(o.items);
 // The address is stored as plain lines (orders.js addressText).
 const shipBlock = (o) => [o.name, o.address, o.phone].filter(Boolean).join('\n');
 
-async function orderList(ctx) {
+async function orderList(ctx, { note = '', bad = false } = {}) {
   const at = now();
   const orders = counted(ctx, await paidOrders(ctx.env));
-  const rank = (o) => (needsHer(o, at) ? 0 : o.status === 'new' ? 1 : 2);
+  const rank = (o) => (needsHer(o, at) || o.issue ? 0 : o.status === 'new' ? 1 : 2);
+  const shopify = await connection(ctx.env);
+  let last = null;
+  try { last = JSON.parse((await getSetting(ctx.env, 'shopify_sync')) || 'null'); } catch { /* shown as not checked yet */ }
   orders.sort((a, b) => rank(a) - rank(b) || b.paid_at - a.paid_at);
-  return view(ctx, { title: 'Orders', active: '/admin/orders', body: html`
+  return view(ctx, { title: 'Orders', active: '/admin/orders', flash: note || undefined, bad, body: html`
 <h1>Orders</h1>
-${orders.map((o) => html`<a class="card todo" href="/admin/orders/${o.id}"><span><b>#${o.id} ${o.name || 'Buyer'}</b> ${usd(o.total_cents)}${o.test ? html` <span class="pill">Test</span>` : ''}<br>
-<small class="${needsHer(o, at) ? 'price' : 'muted'}">${needsHer(o, at) ? 'Needs you today' : STATUS_WORDS[o.status]}. ${fmtDate(o.paid_at)}</small></span></a>`)}
+${shopify ? html`<div class="card"><p class="muted">${last ? `Shopify checked ${fmtDate(last.at)}. ${last.say}` : 'Shopify has not been checked yet.'}</p>${post(ctx, '/admin/orders/check', 'Get Shopify orders now', { quiet: true })}</div>` : ''}
+${orders.map((o) => html`<a class="card todo" href="/admin/orders/${o.id}"><span><b>#${o.id} ${o.name || 'Buyer'}</b> ${usd(o.total_cents)}${o.test ? html` <span class="pill">Test</span>` : ''}${FROM[o.source] ? html` <span class="pill">From ${FROM[o.source]}</span>` : ''}<br>
+<small class="${needsHer(o, at) || o.issue ? 'price' : 'muted'}">${needsHer(o, at) ? 'Needs you today' : o.issue ? 'Open this one. It needs a look' : STATUS_WORDS[o.status]}. ${fmtDate(o.paid_at)}</small></span></a>`)}
 ${orders.length ? '' : html`<p>No orders yet. Share your link and they will show here.</p><p><a class="btn" href="/admin/friends">Text a friend</a></p>`}` });
 }
 
@@ -227,6 +241,7 @@ async function orderPage(ctx, o, { note = '', bad = false, open = '' } = {}) {
   const { env, settings, origin } = ctx;
   const at = now();
   const lines = itemLines(o);
+  const from = FROM[o.source];
   const late = ['new', 'sent'].includes(o.status) && isLate(o, at);
   const missed = missedNewDate(o, at);
   const c = context({ settings, origin, order: o });
@@ -236,17 +251,20 @@ async function orderPage(ctx, o, { note = '', bad = false, open = '' } = {}) {
   const pick = [...(o.status === 'new' ? ['order-confirmed'] : []), ...(o.delay_notice_at && SHIPPABLE.includes(o.status) ? ['delay'] : []), ...(o.status === 'shipped' ? ['shipped', 'where'] : []),
     ...(o.status === 'delivered' ? ['review-ask', 'damaged'] : []), ...(o.status === 'refunded' ? ['refunded'] : []), ...(late ? ['chase'] : [])];
   const boxes = [];
-  for (const id of pick) boxes.push(await template(id));
+  for (const id of from ? [] : pick) boxes.push(await template(id));
 
   return view(ctx, { title: `Order #${o.id}`, active: '/admin/orders', flash: note || undefined, bad, body: html`
 <p><a href="/admin/orders">All orders</a></p>
 <h1>Order #${o.id}</h1>
-<p><span class="pill pink">${STATUS_WORDS[o.status]}</span>${o.test ? html` <span class="pill">Test order. No real money</span>` : ''}${o.friend ? html` <span class="pill">Friend</span>` : ''}</p>
+<p><span class="pill pink">${STATUS_WORDS[o.status]}</span>${o.test ? html` <span class="pill">Test order. No real money</span>` : ''}${o.friend ? html` <span class="pill">Friend</span>` : ''}${from ? html` <span class="pill">From ${from}</span>` : ''}</p>
+${o.issue ? html`<p class="flash bad">${o.issue}</p>` : ''}
+${from ? html`<p class="flash">${from} took this payment. To give money back or write to your buyer, do it in ${from}.</p>` : ''}
+${lines.some((l) => l.cost_unknown) ? html`<p class="hint">We do not know what this item cost you. Add what you paid on the <a href="/admin/money">Money page</a>.</p>` : ''}
 ${mustCancel(o, at) ? html`<p class="flash bad">The wait is over. The app sends her money back within the hour. If it cannot, send it yourself below.</p>` : ''}
 ${o.delay_reply === 'cancel' && o.status !== 'refunded' ? html`<p class="flash bad">She chose to cancel. Send her money back.</p>` : ''}
 ${SHIPPABLE.includes(o.status) && o.delay_needs_consent && o.delay_reply !== 'keep' && !mustCancel(o, at) ? html`<p class="flash">If she does not say yes by ${fmtDate(cancelBy(o))}, the app sends her money back. If you already shipped it, tap that now.</p>` : ''}
 ${missed && !mustCancel(o, at) ? html`<p class="flash bad">The new date passed and this has not shipped. If it went out, tap that now. If not, send her money back today. The law says you must.</p>` : ''}
-${late && !missed && !mustCancel(o, at) ? html`<p class="flash bad">This is late. Tell her today.</p>` : ''}
+${late && !missed && !mustCancel(o, at) ? html`<p class="flash bad">${from ? `This is late. Write to your buyer from ${from} today. Give the new date, and say they can cancel and get their money back.` : 'This is late. Tell her today.'}</p>` : ''}
 <div class="card">${lines.map((l) => html`<div class="line spread"><span>${l.qty} x ${l.name}</span></div>`)}
 <div class="spread totals"><span>She paid</span><b>${usd(o.total_cents)}</b></div>
 <p class="muted">Paid ${fmtDate(o.paid_at)}. ${SHIPPABLE.includes(o.status) ? `Must ship by ${fmtDate(dueBy(o))}.` : ''}${o.tracking ? ` Tracking: ${o.tracking}.` : ''}${o.supplier_ref ? ` Supplier order: ${o.supplier_ref}.` : ''}</p>
@@ -262,24 +280,34 @@ ${o.status === 'shipped' ? html`<h2>Did it arrive?</h2>${post(ctx, `/admin/order
 
 ${boxes.length ? html`<h2>Messages</h2>${boxes}` : ''}
 
-${SHIPPABLE.includes(o.status) && o.delay_notice_at && !o.delay_reply ? html`<div class="card"><p>Did she answer your delay note?</p><div class="row">${post(ctx, `/admin/orders/${o.id}/reply`, 'She will wait', { fields: { reply: 'keep' }, quiet: true })}${post(ctx, `/admin/orders/${o.id}/reply`, 'She wants her money back', { fields: { reply: 'cancel' }, quiet: true })}</div></div>` : ''}
-${SHIPPABLE.includes(o.status) && !missed && !mustCancel(o, at) ? html`<details class="card"><summary>It will be late</summary><form method="post" action="/admin/orders/${o.id}/delay">${hidden(ctx.session.csrf)}<label for="date">New date it will ship</label><input id="date" name="date" type="date" required><p><button class="quiet">Save new date</button></p></form></details>` : ''}
-${o.paid_at && o.status !== 'refunded' ? html`<details class="card"><summary>Send her money back</summary><p>This gives ${usd(o.total_cents)} back to her card. You cannot undo it.</p>${post(ctx, `/admin/orders/${o.id}/refund`, 'Yes, send it back')}</details>` : ''}` });
+${!from && SHIPPABLE.includes(o.status) && o.delay_notice_at && !o.delay_reply ? html`<div class="card"><p>Did she answer your delay note?</p><div class="row">${post(ctx, `/admin/orders/${o.id}/reply`, 'She will wait', { fields: { reply: 'keep' }, quiet: true })}${post(ctx, `/admin/orders/${o.id}/reply`, 'She wants her money back', { fields: { reply: 'cancel' }, quiet: true })}</div></div>` : ''}
+${!from && SHIPPABLE.includes(o.status) && !missed && !mustCancel(o, at) ? html`<details class="card"><summary>It will be late</summary><form method="post" action="/admin/orders/${o.id}/delay">${hidden(ctx.session.csrf)}<label for="date">New date it will ship</label><input id="date" name="date" type="date" required><p><button class="quiet">Save new date</button></p></form></details>` : ''}
+${!from && o.paid_at && o.status !== 'refunded' ? html`<details class="card"><summary>Send her money back</summary><p>This gives ${usd(o.total_cents)} back to her card. You cannot undo it.</p>${post(ctx, `/admin/orders/${o.id}/refund`, 'Yes, send it back')}</details>` : ''}` });
 }
 
 async function orderRoutes(ctx, id, action) {
   const { env, req, settings, origin } = ctx;
   if (!id) return orderList(ctx);
+  if (id === 'check' && req.method === 'POST') {
+    const r = await pullOrders(env);
+    return orderList(ctx, { note: r.say, bad: !r.ok });
+  }
   const o = await getOrder(env, id);
   if (!o || !o.paid_at) return notFound(ctx);
   if (req.method !== 'POST') return orderPage(ctx, o);
   const back = `/admin/orders/${o.id}`;
+  if (FROM[o.source] && ['delay', 'reply', 'refund'].includes(action)) return orderPage(ctx, o, { note: `Do this in ${FROM[o.source]}. That is where your buyer paid.`, bad: true });
   if (['sent', 'shipped', 'delivered'].includes(action)) {
     const moved = await advance(env, o, action, { tracking: clip(field(ctx, 'tracking'), 120), supplierRef: clip(field(ctx, 'ref'), 80) });
     if (!moved) return orderPage(ctx, o, { note: 'That step was already done.', bad: true });
     if (action !== 'shipped') return go(back, action);
-    // Tell her buyer it shipped, when email is set up. If it does not go, the page says so.
     const after = await getOrder(env, o.id);
+    // A Shopify order: Shopify gets the tracking number and emails the buyer itself.
+    if (o.source === 'shopify') {
+      const told = await sendTracking(env, after, after.tracking);
+      return orderPage(ctx, after, { note: `Marked as shipped. ${told.say}`, bad: !told.ok });
+    }
+    // Tell her buyer it shipped, when email is set up. If it does not go, the page says so.
     const msg = fill('shipped', context({ settings, origin, order: after }));
     const sent = after.email ? await sendEmail(env, { to: after.email, subject: msg.subject, body: msg.body, orderId: o.id, kind: 'shipped' }) : { sent: false, why: 'This order has no email.' };
     return orderPage(ctx, after, sent.sent ? { note: 'Marked as shipped, and she got an email.' } : { note: `Marked as shipped. No email went out. ${sent.why}`, bad: true, open: 'shipped' });
