@@ -47,7 +47,7 @@ export async function delayOrder(env, order, revisedBy, at = now()) {
   if (!SHIPPABLE.includes(order.status)) return { ok: false, error: 'Only a paid order that has not shipped can be delayed.' };
   if (!(revisedBy > dueBy(order)) || !(revisedBy > at)) return { ok: false, error: 'Pick a new date after the date the buyer already has.' };
   const needs = revisedBy - order.promised_by > 30 * DAY || order.delay_count >= 1;
-  await run(env, `UPDATE orders SET revised_by=?2, delay_notice_at=?3, delay_count=delay_count+1, delay_needs_consent=?4, delay_reply=NULL, updated_at=?3 WHERE id=?1`,
+  await run(env, `UPDATE orders SET revised_by=?2, delay_notice_at=?3, delay_count=delay_count+1, delay_needs_consent=?4, delay_reply='', updated_at=?3 WHERE id=?1`,
     order.id, revisedBy, at, needs ? 1 : 0);
   return { ok: true, needsConsent: needs, order: await one(env, 'SELECT * FROM orders WHERE id = ?1', order.id) };
 }

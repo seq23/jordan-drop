@@ -21,6 +21,7 @@ CREATE TABLE products (
   cj_vid TEXT NOT NULL DEFAULT '',
   image TEXT NOT NULL DEFAULT '',
   image_is_supplier INTEGER NOT NULL DEFAULT 0,
+  share_image TEXT NOT NULL DEFAULT '',
   status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','live','archived')),
   saturation TEXT NOT NULL DEFAULT '',
   compliance TEXT NOT NULL DEFAULT 'check',

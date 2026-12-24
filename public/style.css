@@ -29,6 +29,7 @@ a.card{display:block;text-decoration:none}
 .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 .spread{display:flex;justify-content:space-between;gap:12px;align-items:baseline}
 .muted{color:var(--soft)}.small{font-size:.92rem}.price{font-size:1.35rem;font-weight:700}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .pill{display:inline-block;border-radius:99px;background:var(--sand);padding:2px 12px;font-size:.85rem;font-weight:700}
 .pill.pink{background:var(--blushbg)}
 .note{font-family:"Pinyon Script",cursive;font-size:1.9rem;line-height:1.2;margin:.2em 0 .5em}
