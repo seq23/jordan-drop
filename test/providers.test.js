@@ -110,7 +110,7 @@ test('Set up shows every account with its steps, links, cost and a box; no secre
     for (const [href] of s.links) assert.ok(res.text.includes(`href="${href.replaceAll('&', '&amp;')}"`), `${s.id} is missing ${href}`);
     for (const f of s.fields) assert.ok(res.text.includes(`name="${f.name}"`), `${s.id} has no box ${f.name}`);
   }
-  assert.ok(res.text.includes('1 of 10 connected'));
+  assert.ok(res.text.includes('1 of 10</b> connected'));
   assert.ok(res.text.includes('Saved. Ends in efgh.'));
   assert.ok(!res.text.includes(typed.cj.cj_key), 'a saved key was printed');
   assert.match(res.text, /id="stripe"[^>]* open/);

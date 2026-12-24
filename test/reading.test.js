@@ -27,7 +27,7 @@ test('every page the owner sees is read and scored', async () => {
     const res = await shop.req(path);
     if (res.status >= 300) continue;
     assert.equal(res.status, 200, path);
-    assert.ok(warnIfHard(path, await res.text()).words >= 10, `${path} has almost no words to read`);
+    assert.ok(warnIfHard(path, res.text).words >= 10, `${path} has almost no words to read`);
   }
   assert.equal((await shop.req('/admin/start')).status, 200);
 });
