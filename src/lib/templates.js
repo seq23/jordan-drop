@@ -52,7 +52,7 @@ export function context({ settings, origin, order, product }) {
   const lines = JSON.parse(order.items);
   return Object.assign(c, {
     first: first(order.name), ref: order.supplier_ref || `#${order.id}`, items: lines.map((l) => (l.qty > 1 ? `${l.qty} x ${l.name}` : l.name)).join(', '),
-    total: money(order.total_cents), due: fmtDate(order.revised_by || order.promised_by), promised: fmtDate(order.promised_by),
+    total: money(order.total_cents), due: fmtDate(order.revised_by || order.promised_by), promised: fmtDate(order.delay_deadline || order.promised_by),
     link: `${origin}/order/${order.id}?t=${order.token}`, reviewLink: `${origin}/review/${order.token}`,
     tracking: order.tracking || '', needsConsent: !!order.delay_needs_consent, statusLine: STATUS_LINE[order.status] || '',
     product: product || lines[0]?.name || c.product,

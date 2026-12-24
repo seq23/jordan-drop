@@ -4,7 +4,7 @@ import { html, raw, page, fmtDate } from '../lib/core.js';
 import { usd } from '../lib/money.js';
 import { summary, searchSummary, isFriend } from '../lib/reviews.js';
 import { shopPage, head } from './layout.js';
-import { dueBy, mustCancel, SHIPPABLE } from '../lib/orders.js';
+import { dueBy, cancelBy, mustCancel, SHIPPABLE } from '../lib/orders.js';
 
 const days = (p) => `${p.ship_days_min}-${p.ship_days_max} days`;
 const shipLine = (p) => `Ships from ${p.ship_from || 'US'}, ${days(p)}`;
@@ -123,7 +123,7 @@ ${order.status === 'refunded' || order.status === 'canceled' ? '' : order.status
 ${order.tracking ? html`<p>Tracking number: ${order.tracking}</p>` : ''}
 ${delayed ? html`<div class="card"><p>Your order is running late. The new date is ${fmtDate(order.revised_by)}.</p>
 ${order.delay_reply === 'cancel' || mustCancel(order) ? html`<p>This order will be canceled and refunded in full.</p>` : html`
-<p>${order.delay_reply === 'keep' ? 'You chose to keep the order. You can still cancel before it ships.' : order.delay_needs_consent ? `If we do not hear from you by ${fmtDate(order.promised_by)}, we cancel the order and refund you in full.` : 'If we do not hear from you, we ship by the new date. You can cancel any time before it ships.'}</p>
+<p>${order.delay_reply === 'keep' ? 'You chose to keep the order. You can still cancel before it ships.' : order.delay_needs_consent ? `If we do not hear from you by ${fmtDate(cancelBy(order))}, we cancel the order and refund you in full.` : 'If we do not hear from you, we ship by the new date. You can cancel any time before it ships.'}</p>
 <form method="post" action="/order/${order.id}" class="row"><input type="hidden" name="t" value="${order.token}">
 ${order.delay_reply === 'keep' ? '' : html`<button name="reply" value="keep">Keep my order</button>`}<button class="quiet" name="reply" value="cancel">Cancel and refund</button></form>`}</div>` : ''}
 ${reviewable ? html`<p><a class="btn full" href="/review/${order.token}">Leave a review</a></p>` : ''}

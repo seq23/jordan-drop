@@ -1,9 +1,10 @@
 // A shop in memory: the real Worker, the real SQL schema (node:sqlite), and a fake Stripe.
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import worker from '../src/index.js';
 
-const SCHEMA = readFileSync(new URL('../migrations/0001_init.sql', import.meta.url), 'utf8');
+const DIR = new URL('../migrations/', import.meta.url);
+const SCHEMA = readdirSync(DIR).filter((f) => f.endsWith('.sql')).sort().map((f) => readFileSync(new URL(f, DIR), 'utf8')).join('\n');
 
 function d1() {
   const db = new DatabaseSync(':memory:');

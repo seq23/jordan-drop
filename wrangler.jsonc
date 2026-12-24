@@ -9,5 +9,6 @@
   ],
   "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "jordan-drop-media" }],
   "ai": { "binding": "AI" },
+  "triggers": { "crons": ["17 * * * *"] },
   "observability": { "enabled": true }
 }

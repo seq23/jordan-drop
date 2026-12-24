@@ -41,20 +41,25 @@ export async function markPaid(env, session, at = now()) {
 export const dueBy = (o) => o.revised_by || o.promised_by;
 export const isLate = (o, at = now()) => SHIPPABLE.includes(o.status) && !!dueBy(o) && at >= dueBy(o) - 2 * DAY;
 // A second delay, or one past 30 days, needs the buyer's yes. Silence then means cancel and refund.
-export const mustCancel = (o, at = now()) => SHIPPABLE.includes(o.status) && (o.delay_reply === 'cancel' || (!!o.delay_needs_consent && o.delay_reply !== 'keep' && at >= o.promised_by));
+export const cancelBy = (o) => o.delay_deadline || o.promised_by;
+export const mustCancel = (o, at = now()) => SHIPPABLE.includes(o.status) && (o.delay_reply === 'cancel' || (!!o.delay_needs_consent && o.delay_reply !== 'keep' && at >= cancelBy(o)));
 
 export async function delayOrder(env, order, revisedBy, at = now()) {
   if (!SHIPPABLE.includes(order.status)) return { ok: false, error: 'Only a paid order that has not shipped can be delayed.' };
+  if (mustCancel(order, at)) return { ok: false, error: 'This order has to be refunded now. A new date cannot change that.' };
   if (!(revisedBy > dueBy(order)) || !(revisedBy > at)) return { ok: false, error: 'Pick a new date after the date the buyer already has.' };
   const needs = revisedBy - order.promised_by > 30 * DAY || order.delay_count >= 1;
-  await run(env, `UPDATE orders SET revised_by=?2, delay_notice_at=?3, delay_count=delay_count+1, delay_needs_consent=?4, delay_reply='', updated_at=?3 WHERE id=?1`,
-    order.id, revisedBy, at, needs ? 1 : 0);
+  // An older note still waiting for her yes keeps its earlier date: a new note must not buy more time.
+  const deadline = order.delay_needs_consent && order.delay_reply !== 'keep' ? cancelBy(order) : dueBy(order);
+  await run(env, `UPDATE orders SET revised_by=?2, delay_notice_at=?3, delay_count=delay_count+1, delay_needs_consent=?4, delay_reply='', delay_deadline=?5, updated_at=?3 WHERE id=?1`,
+    order.id, revisedBy, at, needs ? 1 : 0, deadline);
   return { ok: true, needsConsent: needs, order: await one(env, 'SELECT * FROM orders WHERE id = ?1', order.id) };
 }
 
 export async function delayReply(env, order, reply) {
   if (!SHIPPABLE.includes(order.status) || !order.delay_notice_at || !['keep', 'cancel'].includes(reply)) return false;
   if (order.delay_reply === 'cancel') return false;
+  if (reply === 'keep' && mustCancel(order)) return false;
   await run(env, 'UPDATE orders SET delay_reply=?2, updated_at=?3 WHERE id=?1', order.id, reply, now());
   return true;
 }
@@ -67,6 +72,14 @@ export async function refundOrder(env, order) {
   if (!['succeeded', 'pending'].includes(r.data.status)) return { ok: false, error: `Not refunded. Stripe answered "${r.data.status}".` };
   await run(env, "UPDATE orders SET status='refunded', updated_at=?2 WHERE id=?1", order.id, now());
   return { ok: true };
+}
+
+// Run on a timer. An order the buyer canceled, or never said yes to, is refunded without anyone tapping.
+export async function autoRefund(env, at = now()) {
+  const open = await all(env, "SELECT * FROM orders WHERE paid_at IS NOT NULL AND status IN ('new','sent') AND delay_notice_at IS NOT NULL LIMIT 200");
+  const done = [];
+  for (const order of open.filter((o) => mustCancel(o, at))) done.push({ order, ...(await refundOrder(env, order)) });
+  return done;
 }
 
 const NEXT = { new: ['sent', 'shipped'], sent: ['shipped'], shipped: ['delivered'] };

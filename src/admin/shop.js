@@ -2,7 +2,7 @@
 import { html, raw, all, one, run, now, DAY, fmtDate, slugify, clip } from '../lib/core.js';
 import { hidden } from '../pages/layout.js';
 import { usd, parseCents, marginPct, cardFee, profit } from '../lib/money.js';
-import { dueBy, isLate, mustCancel, delayOrder, delayReply, refundOrder, advance, getOrder, paidOrders, SHIPPABLE } from '../lib/orders.js';
+import { dueBy, cancelBy, isLate, mustCancel, delayOrder, delayReply, refundOrder, advance, getOrder, paidOrders, SHIPPABLE } from '../lib/orders.js';
 import { score, SLOW_DAYS, STARTERS, findIdeas, writePage } from '../lib/research.js';
 import { allow, randomHex } from '../lib/security.js';
 import { sendEmail } from '../lib/email.js';
@@ -243,8 +243,9 @@ async function orderPage(ctx, o, { note = '', bad = false, open = '' } = {}) {
 <p><a href="/admin/orders">All orders</a></p>
 <h1>Order #${o.id}</h1>
 <p><span class="pill pink">${STATUS_WORDS[o.status]}</span>${o.test ? html` <span class="pill">Test order. No real money</span>` : ''}${o.friend ? html` <span class="pill">Friend</span>` : ''}</p>
-${mustCancel(o, at) ? html`<p class="flash bad">The wait is over and she did not say yes. By law you must send her money back now.</p>` : ''}
+${mustCancel(o, at) ? html`<p class="flash bad">The wait is over and she did not say yes. The app sends her money back within the hour. If it cannot, send it yourself below.</p>` : ''}
 ${o.delay_reply === 'cancel' && o.status !== 'refunded' ? html`<p class="flash bad">She chose to cancel. Send her money back.</p>` : ''}
+${SHIPPABLE.includes(o.status) && o.delay_needs_consent && o.delay_reply !== 'keep' && !mustCancel(o, at) ? html`<p class="flash">If she does not say yes by ${fmtDate(cancelBy(o))}, the app sends her money back. If you already shipped it, tap that now.</p>` : ''}
 ${late && !mustCancel(o, at) ? html`<p class="flash bad">This is late. Tell her today.</p>` : ''}
 <div class="card">${lines.map((l) => html`<div class="line spread"><span>${l.qty} x ${l.name}</span></div>`)}
 <div class="spread totals"><span>She paid</span><b>${usd(o.total_cents)}</b></div>

@@ -2,7 +2,7 @@ import { page, redirect, cookies, one, all, run, settings as loadSettings, json,
 import { priceBag, MAX_QTY } from './lib/money.js';
 import { sameOrigin, allow, clientIp, getSession, safeEqual } from './lib/security.js';
 import { stripeKey, webhookSecret, verifyWebhook, keyMode, stripeCall, sessionBody } from './lib/stripe.js';
-import { createPending, markPaid, getOrder, delayReply, refundOrder } from './lib/orders.js';
+import { createPending, markPaid, getOrder, delayReply, refundOrder, autoRefund } from './lib/orders.js';
 import { canReview, reviewsFor, reviewedProducts, submitReview } from './lib/reviews.js';
 import { seedSamples } from './lib/sample.js';
 import { fill, context } from './lib/templates.js';
@@ -231,7 +231,20 @@ async function storefront(req, env, url, ctx) {
   return missing();
 }
 
+// The buyer is told about an automatic refund the same way as any other message: the outbox first.
+async function refundOverdue(env) {
+  const store = await loadSettings(env);
+  for (const r of await autoRefund(env)) {
+    if (!r.ok) { console.log(JSON.stringify({ autoRefund: 'failed', order: r.order.id, why: r.error })); continue; }
+    const msg = fill('refunded', context({ settings: store, origin: '', order: r.order }));
+    if (r.order.email) await sendEmail(env, { to: r.order.email, subject: msg.subject, body: msg.body, orderId: r.order.id, kind: 'refunded' });
+  }
+}
+
 export default {
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(refundOverdue(env));
+  },
   async fetch(req, env, ctx) {
     const url = new URL(req.url);
     try {
