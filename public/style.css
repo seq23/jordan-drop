@@ -22,6 +22,7 @@ form{margin:0}
 label{display:block;font-weight:700;margin:14px 0 4px}label small,.hint{display:block;font-weight:400;color:var(--soft);font-size:.92rem}
 label.check{display:flex;gap:10px;align-items:flex-start;font-weight:400}label.check input{width:24px;height:24px;min-height:0;margin-top:2px}
 input,textarea,select{width:100%;min-height:50px;padding:11px 14px;border-radius:14px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);font:400 16px/1.4 "DM Sans",system-ui,sans-serif}
+input+p,textarea+p,select+p{margin-top:16px}
 textarea{min-height:110px;resize:vertical}
 :focus-visible{outline:3px solid var(--clay);outline-offset:2px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:22px;padding:18px;margin:0 0 14px}
