@@ -60,7 +60,7 @@ ul.clean{list-style:none;padding:0;margin:0}ul.inside li{padding:9px 0;border-bo
 .door main{max-width:420px;padding-top:40px}
 .tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:6px}
 .tile{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:12px 14px;text-decoration:none}
-.tile span{display:block;color:var(--soft);font-size:.85rem}.tile b{font-size:1.5rem;font-family:Archivo,sans-serif;font-stretch:125%}
+.tile small{display:block;color:var(--soft);font-size:.8rem}.tile span{display:block;color:var(--soft);font-size:.85rem}.tile b{font-size:1.5rem;font-family:Archivo,sans-serif;font-stretch:125%}
 .todo{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:14px 16px;margin-bottom:8px}
 .todo::after{content:"\203A";font-size:1.6rem;color:var(--soft)}
 .spark{width:100%;height:56px}.spark polyline{fill:none;stroke:var(--clay);stroke-width:2.5}

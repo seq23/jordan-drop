@@ -1,6 +1,7 @@
 // Research, Products, Orders and Money.
 import { html, raw, all, one, run, now, DAY, fmtDate, slugify, clip, getSetting } from '../lib/core.js';
 import { connection, publishProduct, pullOrders, sendTracking } from '../lib/shopify.js';
+import { connection as whopConnection, publishToWhop, readClub, createClub, clubMembers, pullWhop, sendWhopTracking } from '../lib/whop.js';
 import { hidden } from '../pages/layout.js';
 import { usd, parseCents, marginPct, cardFee, profit } from '../lib/money.js';
 import { dueBy, cancelBy, isLate, mustCancel, missedNewDate, delayOrder, delayReply, refundOrder, advance, getOrder, paidOrders, SHIPPABLE } from '../lib/orders.js';
@@ -78,12 +79,28 @@ async function researchRoutes(ctx, action) {
   return go(`/admin/products/${made.last_row_id}`, 'added');
 }
 
-async function productList(ctx) {
+// The monthly club lives on Whop, so it shows only once Whop is connected.
+async function clubCard(ctx) {
+  if (!(await whopConnection(ctx.env))) return '';
+  const club = await readClub(ctx.env);
+  if (!club?.url) {
+    return html`<div class="card"><h2>Drop Club</h2><p>Buyers pay every month on Whop to hear about new drops first. You post each drop to them in Whop, so start it only if you will.</p>
+<form method="post" action="/admin/products/club">${hidden(ctx.session.csrf)}<label for="club-price">Price each month, in dollars</label><input id="club-price" name="price" inputmode="decimal" required><p><button class="full">Start my Drop Club</button></p></form></div>`;
+  }
+  const members = await clubMembers(ctx.env, club);
+  return html`<div class="card"><h2>Drop Club</h2><p>${usd(club.price_cents)} every 30 days. ${members === null ? 'Whop did not say how many are paying.' : `${members} paying now.`}</p>
+<label for="club-link">Link to share</label><input id="club-link" readonly value="${club.url}">
+<p class="row">${copyButton('club-link', 'Copy link')}<a class="btn quiet" href="${club.url}" target="_blank" rel="noopener">See it on Whop</a></p></div>`;
+}
+
+async function productList(ctx, { note = '', bad = false } = {}) {
   const list = await all(ctx.env, "SELECT * FROM products WHERE status <> 'archived' ORDER BY status = 'live' DESC, id DESC");
-  return view(ctx, { title: 'Products', active: '/admin/products', body: html`
+  const club = await clubCard(ctx);
+  return view(ctx, { title: 'Products', active: '/admin/products', flash: note || undefined, bad, body: html`
 <h1>Your products</h1>
 ${post(ctx, '/admin/products/new', 'Add a product', { full: true })}
-${list.map((p) => html`<a class="card todo" href="/admin/products/${p.id}"><span><b>${p.name}</b><br><small class="muted">${usd(p.price_cents)}. ${p.status === 'live' ? 'On your shop' : 'Draft'}${p.is_sample ? '. Sample' : ''}${p.in_stock ? '' : '. Sold out'}</small></span></a>`)}` });
+${list.map((p) => html`<a class="card todo" href="/admin/products/${p.id}"><span><b>${p.name}</b><br><small class="muted">${usd(p.price_cents)}. ${p.status === 'live' ? 'On your shop' : 'Draft'}${p.is_sample ? '. Sample' : ''}${p.in_stock ? '' : '. Sold out'}</small></span></a>`)}
+${club}` });
 }
 
 // What still stops this product from going on the shop.
@@ -104,6 +121,7 @@ const dollars = (c) => (c > 0 ? (c / 100).toFixed(2) : '');
 async function productForm(ctx, p, { note = '', bad = false } = {}) {
   const need = missing(p);
   const shopify = p.status === 'live' && !p.is_sample && (await connection(ctx.env));
+  const whop = p.status === 'live' && !p.is_sample && (await whopConnection(ctx.env));
   const keep = p.price_cents - p.cost_cents - cardFee(p.price_cents);
   const text = (name, label, value, hint = '', extra = '') => html`<label for="${name}">${label}${hint ? html` <small>${hint}</small>` : ''}</label><input id="${name}" name="${name}" value="${value}"${raw(extra)}>`;
   const area = (name, label, value, hint = '') => html`<label for="${name}">${label}${hint ? html` <small>${hint}</small>` : ''}</label><textarea id="${name}" name="${name}" rows="4">${value}</textarea>`;
@@ -137,6 +155,8 @@ ${p.status === 'live'
     : need.length ? html`<p class="hint">Before you can publish, add ${need.join(', ')}.</p>` : post(ctx, `/admin/products/${p.id}/publish`, 'Publish to my shop', { full: true })}
 ${shopify ? html`<div class="card"><h2>Shopify</h2>${post(ctx, `/admin/products/${p.id}/shopify`, p.shopify_id ? 'Update it on Shopify' : 'Put it on Shopify', { full: true })}</div>` : ''}
 ${p.shopify_id ? html`<p class="hint">This box is also on Shopify. Taking it off your shop here does not take it off there. Do that in Shopify too.</p>` : ''}
+${whop ? html`<div class="card"><h2>Whop</h2>${post(ctx, `/admin/products/${p.id}/whop`, p.whop_id ? 'Update it on Whop' : 'Sell it on Whop', { full: true })}${p.whop_url ? html`<p><a href="${p.whop_url}" target="_blank" rel="noopener">See it on Whop</a></p>` : ''}</div>` : ''}
+${p.whop_id ? html`<p class="hint">This box is also on Whop. Taking it off your shop here does not take it off there. Do that in Whop too.</p>` : ''}
 <h2>Find it to buy</h2>${searchLinks(p.name)}
 ${post(ctx, `/admin/products/${p.id}/remove`, 'Delete this product', { link: true })}` });
 }
@@ -179,6 +199,10 @@ async function productRoutes(ctx, id, action) {
     const made = await run(env, "INSERT INTO products (slug,name,status,created_at) VALUES (?1,'New item','draft',?2)", `item-${randomHex(5)}`, now());
     return go(`/admin/products/${made.last_row_id}`);
   }
+  if (id === 'club' && req.method === 'POST') {
+    const r = await createClub(env, field(ctx, 'price'), ctx.settings.store_name);
+    return productList(ctx, { note: r.say, bad: !r.ok });
+  }
   const p = await getProduct(env, id);
   if (!p) return notFound(ctx);
   if (req.method !== 'POST') return productForm(ctx, p);
@@ -207,6 +231,10 @@ async function productRoutes(ctx, id, action) {
     const r = await publishProduct(env, p, ctx.origin);
     return productForm(ctx, await getProduct(env, p.id), { note: r.say, bad: !r.ok });
   }
+  if (action === 'whop') {
+    const r = await publishToWhop(env, p);
+    return productForm(ctx, await getProduct(env, p.id), { note: r.say, bad: !r.ok });
+  }
   // Retired, not erased: past orders and reviews still point at it.
   if (action === 'remove') {
     await run(env, "UPDATE products SET status='archived' WHERE id=?1", p.id);
@@ -216,8 +244,10 @@ async function productRoutes(ctx, id, action) {
 }
 
 // Orders from another shop: that shop holds her buyer's money and talks to her buyer.
-const FROM = { shopify: 'Shopify' };
+const FROM = { shopify: 'Shopify', whop: 'Whop' };
 const itemLines = (o) => JSON.parse(o.items);
+// A month of the club has nothing to ship, so it never reads as "Delivered".
+const statusWords = (o) => (o.status === 'delivered' && itemLines(o).some((l) => l.club) ? 'Club payment. Nothing to ship' : STATUS_WORDS[o.status]);
 // The address is stored as plain lines (orders.js addressText).
 const shipBlock = (o) => [o.name, o.address, o.phone].filter(Boolean).join('\n');
 
@@ -225,15 +255,20 @@ async function orderList(ctx, { note = '', bad = false } = {}) {
   const at = now();
   const orders = counted(ctx, await paidOrders(ctx.env));
   const rank = (o) => (needsHer(o, at) || o.issue ? 0 : o.status === 'new' ? 1 : 2);
-  const shopify = await connection(ctx.env);
-  let last = null;
-  try { last = JSON.parse((await getSetting(ctx.env, 'shopify_sync')) || 'null'); } catch { /* shown as not checked yet */ }
+  // One card for each other shop she connected: when we last looked, and a button to look now.
+  const others = [];
+  for (const [id, name, path, connected] of [['shopify', 'Shopify', '/admin/orders/check', connection], ['whop', 'Whop', '/admin/orders/check-whop', whopConnection]]) {
+    if (!(await connected(ctx.env))) continue;
+    let last = null;
+    try { last = JSON.parse((await getSetting(ctx.env, `${id}_sync`)) || 'null'); } catch { /* shown as not checked yet */ }
+    others.push(html`<div class="card"><p class="muted">${last ? `${name} checked ${fmtDate(last.at)}. ${last.say}` : `${name} has not been checked yet.`}</p>${post(ctx, path, `Get ${name} orders now`, { quiet: true })}</div>`);
+  }
   orders.sort((a, b) => rank(a) - rank(b) || b.paid_at - a.paid_at);
   return view(ctx, { title: 'Orders', active: '/admin/orders', flash: note || undefined, bad, body: html`
 <h1>Orders</h1>
-${shopify ? html`<div class="card"><p class="muted">${last ? `Shopify checked ${fmtDate(last.at)}. ${last.say}` : 'Shopify has not been checked yet.'}</p>${post(ctx, '/admin/orders/check', 'Get Shopify orders now', { quiet: true })}</div>` : ''}
+${others}
 ${orders.map((o) => html`<a class="card todo" href="/admin/orders/${o.id}"><span><b>#${o.id} ${o.name || 'Buyer'}</b> ${usd(o.total_cents)}${o.test ? html` <span class="pill">Test</span>` : ''}${FROM[o.source] ? html` <span class="pill">From ${FROM[o.source]}</span>` : ''}<br>
-<small class="${needsHer(o, at) || o.issue ? 'price' : 'muted'}">${needsHer(o, at) ? 'Needs you today' : o.issue ? 'Open this one. It needs a look' : STATUS_WORDS[o.status]}. ${fmtDate(o.paid_at)}</small></span></a>`)}
+<small class="${needsHer(o, at) || o.issue ? 'price' : 'muted'}">${needsHer(o, at) ? 'Needs you today' : o.issue ? 'Open this one. It needs a look' : statusWords(o)}. ${fmtDate(o.paid_at)}</small></span></a>`)}
 ${orders.length ? '' : html`<p>No orders yet. Share your link and they will show here.</p><p><a class="btn" href="/admin/friends">Text a friend</a></p>`}` });
 }
 
@@ -256,7 +291,7 @@ async function orderPage(ctx, o, { note = '', bad = false, open = '' } = {}) {
   return view(ctx, { title: `Order #${o.id}`, active: '/admin/orders', flash: note || undefined, bad, body: html`
 <p><a href="/admin/orders">All orders</a></p>
 <h1>Order #${o.id}</h1>
-<p><span class="pill pink">${STATUS_WORDS[o.status]}</span>${o.test ? html` <span class="pill">Test order. No real money</span>` : ''}${o.friend ? html` <span class="pill">Friend</span>` : ''}${from ? html` <span class="pill">From ${from}</span>` : ''}</p>
+<p><span class="pill pink">${statusWords(o)}</span>${o.test ? html` <span class="pill">Test order. No real money</span>` : ''}${o.friend ? html` <span class="pill">Friend</span>` : ''}${from ? html` <span class="pill">From ${from}</span>` : ''}</p>
 ${o.issue ? html`<p class="flash bad">${o.issue}</p>` : ''}
 ${from ? html`<p class="flash">${from} took this payment. To give money back or write to your buyer, do it in ${from}.</p>` : ''}
 ${lines.some((l) => l.cost_unknown) ? html`<p class="hint">We do not know what this item cost you. Add what you paid on the <a href="/admin/money">Money page</a>.</p>` : ''}
@@ -288,8 +323,8 @@ ${!from && o.paid_at && o.status !== 'refunded' ? html`<details class="card"><su
 async function orderRoutes(ctx, id, action) {
   const { env, req, settings, origin } = ctx;
   if (!id) return orderList(ctx);
-  if (id === 'check' && req.method === 'POST') {
-    const r = await pullOrders(env);
+  if (['check', 'check-whop'].includes(id) && req.method === 'POST') {
+    const r = await (id === 'check' ? pullOrders : pullWhop)(env);
     return orderList(ctx, { note: r.say, bad: !r.ok });
   }
   const o = await getOrder(env, id);
@@ -306,6 +341,10 @@ async function orderRoutes(ctx, id, action) {
     if (o.source === 'shopify') {
       const told = await sendTracking(env, after, after.tracking);
       return orderPage(ctx, after, { note: `Marked as shipped. ${told.say}`, bad: !told.ok });
+    }
+    if (o.source === 'whop') {
+      const told = await sendWhopTracking(env, after, after.tracking);
+      return orderPage(ctx, after, { note: `Marked as shipped. ${told.say} To send your buyer a note, do it in Whop.`, bad: !told.ok });
     }
     // Tell her buyer it shipped, when email is set up. If it does not go, the page says so.
     const msg = fill('shipped', context({ settings, origin, order: after }));

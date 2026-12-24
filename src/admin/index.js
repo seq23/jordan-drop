@@ -80,7 +80,11 @@ async function home(ctx) {
   const orders = counted(ctx, await paidOrders(env));
   const expenses = await all(env, 'SELECT * FROM expenses');
   const today = dayKey(at);
-  const sales = profit(orders.filter((o) => dayKey(o.paid_at) === today), []).sales;
+  const todays = orders.filter((o) => dayKey(o.paid_at) === today);
+  const sales = profit(todays, []).sales;
+  const split = [['shopify', 'Shopify'], ['whop', 'Whop']]
+    .map(([source, name]) => [name, profit(todays.filter((o) => o.source === source), []).sales])
+    .filter(([, cents]) => cents > 0);
   const week = profit(orders.filter((o) => o.paid_at > weekAgo(at)), expenses.filter((e) => e.day > dayKey(weekAgo(at)))).profit;
   const toShip = orders.filter((o) => o.status === 'new');
   const problems = orders.filter((o) => needsHer(o, at));
@@ -111,7 +115,7 @@ async function home(ctx) {
 <h1>Hi, ${settings.owner_name}</h1><p>${health}</p>
 ${need.length ? html`<a class="card todo" href="/admin/start">Set up your shop: ${list.filter((a) => a.done).length} of ${list.length} accounts connected</a>` : ''}
 <div class="tiles">
-<a class="tile" href="/admin/money"><span>Sales today</span><b>${usd(sales)}</b></a>
+<a class="tile" href="/admin/money"><span>Sales today</span><b>${usd(sales)}</b>${split.length ? html`<small>${split.map(([name, cents]) => `${usd(cents)} from ${name}`).join(', ')}</small>` : ''}</a>
 <a class="tile" href="/admin/money"><span>Profit this week</span><b>${usd(week)}</b></a>
 <a class="tile" href="/admin/orders"><span>Orders to send</span><b>${toShip.length}</b></a>
 <a class="tile" href="/admin/orders"><span>Problems</span><b>${problems.length}</b></a></div>
