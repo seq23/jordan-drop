@@ -1,6 +1,7 @@
 // The storefront Jordan's shoppers see. Everything here is server-rendered; no made-up
 // reviews, ratings, scarcity or discounts anywhere.
 import { html, raw, page, fmtDate, lines } from '../lib/core.js';
+import { consentText } from '../lib/drop.js';
 import { usd } from '../lib/money.js';
 import { summary, searchSummary, isFriend } from '../lib/reviews.js';
 import { shopPage, head } from './layout.js';
@@ -28,7 +29,8 @@ ${products.length && products.every((p) => p.is_sample) ? html`<p>These are samp
 <section class="kits" id="kits">${products.length ? products.map((p) => html`
 <a class="kit card" href="/p/${p.slug}"><img src="${img(p.image)}" alt="" width="112" height="112">
 <span><b>${p.name}</b><br><span class="price">${usd(p.price_cents)}</span><br><span class="muted">${shipLine(p)}</span></span></a>`)
-    : html`<p class="card">The first kit is coming soon.</p>`}</section>` });
+    : html`<p class="card">The first kit is coming soon.</p>`}</section>
+<p><a class="btn quiet full" href="/drop">Text me when a new box drops</a></p>` });
 }
 
 const reviewList = (reviews) => {
@@ -151,12 +153,29 @@ ${!open ? html`<p class="card">Reviews open once your order is delivered. Come b
 <button class="full">Post my review</button></form>`)}`}` });
 }
 
+export function drop({ settings, origin, mode, count, note = '', error = '', status = 200 }) {
+  return shopPage({ settings, title: 'New box texts', mode, count, status, meta: { canonical: origin + '/drop', description: `Get a text when ${settings.store_name} has a new box.` }, body: html`
+<h1>Get a text when a new box drops</h1>
+${error ? html`<p class="flash bad" role="alert">${error}</p>` : ''}
+${note ? html`<p class="flash" role="status">${note}</p>` : ''}
+<form class="card" method="post" action="/drop">
+<label for="dname">First name</label><input id="dname" name="name" maxlength="40" autocomplete="given-name" required>
+<label for="dphone">Phone number</label><input id="dphone" name="phone" type="tel" inputmode="tel" maxlength="30" autocomplete="tel" required>
+<label class="check"><input type="checkbox" name="agree" value="1" required> ${consentText(settings.store_name)}</label>
+<p class="small"><a href="/privacy">How we keep your number</a></p>
+<button class="full">Text me</button></form>
+<details class="card"><summary>Take my number off</summary>
+<form method="post" action="/drop/stop"><label for="dstop">Phone number</label><input id="dstop" name="phone" type="tel" inputmode="tel" maxlength="30" required>
+<p><button class="quiet full">Take me off</button></p></form></details>` });
+}
+
 export function links({ settings, products, origin, mode }) {
   return page(html`<html lang="en"><head>${head(`${settings.store_name} links`, { meta: { canonical: origin + '/links', description: `Every ${settings.store_name} link in one place.`, image: shareImage(origin) } })}</head><body class="shop door">
 <main class="hero">
 <img src="${settings.owner_photo ? `/img/${settings.owner_photo}` : '/art/photo.svg'}" alt="" width="420" height="420">
 <h1>${settings.store_name}</h1><p>Night-out kits picked by ${settings.owner_name}.</p>
 <p><a class="btn full" href="/">Shop the kits</a></p>
+<p><a class="btn quiet full" href="/drop">Text me about new boxes</a></p>
 ${products.map((p) => html`<p><a class="btn quiet full" href="/p/${p.slug}">${p.name} · ${usd(p.price_cents)}</a></p>`)}
 <p><a href="/shipping-returns">Shipping &amp; returns</a> · <a href="/contact">Contact</a></p>
 </main></body></html>`);

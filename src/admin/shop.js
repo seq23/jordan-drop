@@ -1,5 +1,6 @@
 // Research, Products, Orders and Money.
 import { html, raw, all, one, run, now, DAY, fmtDate, slugify, clip, getSetting } from '../lib/core.js';
+import { pingIndexNow } from '../lib/indexnow.js';
 import { connection, publishProduct, pullOrders, sendTracking } from '../lib/shopify.js';
 import { connection as whopConnection, publishToWhop, readClub, createClub, clubMembers, pullWhop, sendWhopTracking } from '../lib/whop.js';
 import { hidden } from '../pages/layout.js';
@@ -166,6 +167,9 @@ ${post(ctx, `/admin/products/${p.id}/remove`, 'Delete this product', { link: tru
 const days = (value, fallback) => { const n = Math.round(Number(value)); return n >= 1 && n <= 60 ? n : fallback; };
 const getProduct = (env, id) => one(env, "SELECT * FROM products WHERE id = ?1 AND status <> 'archived'", Number(id) || 0);
 
+// Only a page shoppers can see is worth telling a search engine about. The reply does not wait for it.
+const tellSearch = (ctx, slug) => ctx.exec.waitUntil(pingIndexNow(ctx.env, ctx.origin, [`/p/${slug}`, '/']));
+
 async function saveProduct(ctx, p) {
   const { env } = ctx;
   const price = field(ctx, 'price'), cost = field(ctx, 'cost');
@@ -191,6 +195,7 @@ async function saveProduct(ctx, p) {
     await run(env, "UPDATE products SET status='draft' WHERE id=?1", p.id);
     return productForm(ctx, { ...after, status: 'draft' }, { note: 'Saved, and taken off your shop until the missing parts are added.', bad: true });
   }
+  if (after.status === 'live' && !after.is_sample) tellSearch(ctx, after.slug);
   return go(`/admin/products/${p.id}`, 'saved');
 }
 
@@ -223,6 +228,7 @@ async function productRoutes(ctx, id, action) {
   if (action === 'publish') {
     if (missing(p).length) return productForm(ctx, p, { note: 'Not yet. Some parts are missing.', bad: true });
     await run(env, "UPDATE products SET status='live', is_sample=0 WHERE id=?1", p.id);
+    tellSearch(ctx, p.slug);
     return go(`/admin/products/${p.id}`, 'live');
   }
   if (action === 'hide') {

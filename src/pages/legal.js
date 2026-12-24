@@ -26,6 +26,8 @@ const PAGES = {
 <p>One for your bag. If you arrive from a link shared by a friend of the owner, one that remembers that for 90 days so your review can be labeled honestly.</p>
 <h2>Friends and family links</h2>
 <p>The owner may save a name and phone number to text someone she knows from her own phone. The store never texts anyone by itself. Ask and the entry is deleted.</p>
+<h2>New box texts</h2>
+<p>If you join the list, we keep your first name, phone number, the words you agreed to and the date. The owner texts you from her own phone when there is a new box. We do not sell or share your number. Reply STOP or use the <a href="/drop">take me off form</a>, and we stop. We keep the number marked as stopped so it is not texted again. Ask and we delete it.</p>
 <h2>Deleting your information</h2>
 <p>Write to ${gap(s.contact_email, 'Contact email')} and we delete it, except what tax and payment law require us to keep.</p>`],
 

@@ -5,7 +5,7 @@ import { makeShop } from './harness.js';
 import { LIMIT, warnIfHard } from './reading.js';
 
 const OWNER = ['/admin', '/admin/start', '/admin/research', '/admin/products', '/admin/orders', '/admin/messages',
-  '/admin/friends', '/admin/reviews', '/admin/suppliers', '/admin/connections', '/admin/money', '/admin/settings', '/admin/more'];
+  '/admin/friends', '/admin/reviews', '/admin/suppliers', '/admin/connections', '/admin/money', '/admin/settings', '/admin/more', '/admin/tiktok', '/admin/drop'];
 
 const shop = makeShop();
 await shop.signIn();
