@@ -14,6 +14,20 @@ export function html(strings, ...values) {
   return new Html(strings.reduce((a, s, i) => a + s + (out[i] ?? ''), ''));
 }
 
+// A box she typed one thing per line.
+export const lines = (s) => String(s || '').split('\n').map((x) => x.trim()).filter(Boolean);
+
+// One request to another company, never throws. status 0 means we got no answer.
+export async function ask(url, init = {}) {
+  try {
+    const res = await fetch(url, { ...init, signal: AbortSignal.timeout(15000) });
+    const data = await res.json().catch(() => null);
+    return { status: res.status, data };
+  } catch {
+    return { status: 0, data: null };
+  }
+}
+
 export const SECURITY_HEADERS = {
   'content-security-policy': "default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; form-action 'self' https://checkout.stripe.com; frame-ancestors 'none'; base-uri 'none'",
   'x-content-type-options': 'nosniff',

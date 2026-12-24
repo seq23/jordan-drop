@@ -16,7 +16,7 @@ export async function createPending(env, priced, { friend = false, test = true }
 
 export const promisedBy = (paidAt, lines) => paidAt + Math.max(1, ...lines.map((l) => Number(l.ship_days_max) || 0)) * DAY;
 
-const addressText = (a) => (a ? [a.line1, a.line2, [a.city, a.state].filter(Boolean).join(', ') + ' ' + (a.postal_code || '')].filter((x) => x && x.trim()).join('\n') : '');
+export const addressText = (a) => (a ? [a.line1, a.line2, [a.city, a.state].filter(Boolean).join(', ') + ' ' + (a.postal_code || '')].filter((x) => x && x.trim()).join('\n') : '');
 
 // Called by both the webhook and the thank-you page, in any order and any number of times.
 export async function markPaid(env, session, at = now()) {

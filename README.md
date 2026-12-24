@@ -7,7 +7,7 @@ A night-out kit shop with an AI helper, built on Cloudflare Workers.
 - The shop: browse, bag, pay with Stripe, track an order, leave a review.
 - The owner's page at `/admin`: products, research, orders, messages, friends, reviews, money, settings and a Set up page.
 - One Worker, a D1 database (`jordan-drop`), an R2 bucket (`jordan-drop-media`) and Workers AI.
-- An hourly job (`17 * * * *` in `wrangler.jsonc`).
+- A job every 15 minutes (`*/15 * * * *` in `wrangler.jsonc`): refunds that are due, and new Shopify orders.
 
 ## Run the tests
 

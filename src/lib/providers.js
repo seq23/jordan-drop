@@ -4,28 +4,20 @@
 // a reply we do not understand) leaves it "Not yet".
 // Every word here is read by Jordan: keep it at a 6th grade level (test/reading.test.js).
 // Prices and pages were read on Dec 24, 2026 from each provider's own site.
-import { getSetting, setSetting } from './core.js';
+import { getSetting, setSetting, ask } from './core.js';
 import { saveSecret, readSecret, secretHint, forgetSecret } from './security.js';
 import { stripeCall, keyMode } from './stripe.js';
 import { claude } from './ai.js';
 import { sendEmail } from './email.js';
+import { door, gql, listen, resetSync } from './shopify.js';
 
 export const EVENTS = ['checkout.session.completed', 'checkout.session.async_payment_succeeded'];
 export const CHECKED = 'Dec 24, 2026';
 
+const SHOPIFY_NEEDS = ['write_products', 'write_publications', 'read_orders', 'write_merchant_managed_fulfillment_orders'];
 const yes = (say) => ({ ok: true, say });
 const no = (say) => ({ ok: false, say });
 
-// One request, never throws. status 0 means we got no answer.
-async function ask(url, init = {}) {
-  try {
-    const res = await fetch(url, { ...init, signal: AbortSignal.timeout(15000) });
-    const data = await res.json().catch(() => null);
-    return { status: res.status, data };
-  } catch {
-    return { status: 0, data: null };
-  }
-}
 function refused(name, status) {
   if (status === 429) return no(`${name} is busy. Wait 5 minutes, then press Test.`);
   if (status === 0 || status >= 500) return no(`We could not reach ${name}. Try Test again in a few minutes.`);
@@ -189,23 +181,35 @@ export const STEPS = [
   },
   {
     id: 'shopify', name: 'Shopify', title: 'Shopify: a second shop', optional: true,
-    why: 'Only if you also want a Shopify shop. Your shop here works without it.',
+    why: 'Only if you also want a Shopify shop. Put a box there with one press. Paid orders come back here.',
     cost: 'About 29 dollars a month, paid for a year, or 39 dollars month to month.',
     links: [['https://www.shopify.com', 'Make a Shopify store'], ['https://dev.shopify.com/dashboard', 'Shopify app page']],
-    how: ['Make your Shopify store.', 'On the app page, press "Create app".', 'Under "Versions", add "write_products" and "write_orders". Press "Release".', 'Press "Install app", pick your store, then "Install".', 'Open the app "Settings". Copy "Client ID" and "Client secret". Paste them below.'],
+    how: [
+      'Make your Shopify store.',
+      'On the app page, press "Create app".',
+      'Under "Versions", add the four things on the next line. Then press "Release".',
+      'write_products, write_publications, read_orders, write_merchant_managed_fulfillment_orders',
+      'Open the app "Settings", then "Access requests". Find "Protected customer data" and press "Manage". Pick name, address, email and phone. Press "Request access".',
+      'Press "Install app", pick your store, then "Install".',
+      'Open the app "Settings". Copy "Client ID" and "Client secret". Paste them below.',
+    ],
     see: 'A settings page with "Client ID" and a hidden "Client secret".',
     fields: [
       { name: 'shopify_shop', label: 'Shop address (ends in .myshopify.com)', kind: 'text', placeholder: 'yourname.myshopify.com', pattern: /^[a-z0-9][a-z0-9-]*\.myshopify\.com$/, wrong: 'Write your shop address like yourname.myshopify.com.' },
       { name: 'shopify_client_id', label: 'Client ID', kind: 'text', pattern: /^[A-Za-z0-9]{16,64}$/, wrong: 'That does not look like a Client ID. Copy the whole thing.' },
       { name: 'shopify_secret', label: 'Client secret', kind: 'secret', pattern: /^[A-Za-z0-9_]{16,100}$/, wrong: 'That does not look like a Client secret. Copy the whole thing.' },
     ],
-    note: NOT_USED_YET,
     async test(env, v) {
-      const host = `https://${v.shopify_shop}`;
-      const door = await ask(`${host}/admin/oauth/access_token`, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ grant_type: 'client_credentials', client_id: v.shopify_client_id, client_secret: v.shopify_secret }).toString() });
-      if (door.status !== 200 || !door.data?.access_token) return refused('Shopify', door.status);
-      const r = await ask(`${host}/admin/api/2026-10/graphql.json`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-shopify-access-token': door.data.access_token }, body: JSON.stringify({ query: '{ shop { name } }' }) });
-      return r.status === 200 && r.data?.data?.shop?.name ? yes('Shopify works.') : refused('Shopify', r.status);
+      const d = await door({ shop: v.shopify_shop, id: v.shopify_client_id, secret: v.shopify_secret });
+      if (!d.token) return refused('Shopify', d.status);
+      const r = await gql(v.shopify_shop, d.token, '{ currentAppInstallation { accessScopes { handle } } }');
+      const have = r.ok ? r.data.currentAppInstallation?.accessScopes?.map((x) => x.handle) : null;
+      if (!have) return refused('Shopify', r.status);
+      const missing = SHOPIFY_NEEDS.filter((n) => !have.includes(n));
+      return missing.length ? no(`Shopify works, but your app is missing: ${missing.join(', ')}. Add them under "Versions" and press "Release".`) : yes('Shopify works.');
+    },
+    async after(env, v, { origin }) {
+      return yes((await listen(env, origin)) ? 'New paid orders will show up on Orders.' : 'We look for new orders every 15 minutes.');
     },
   },
   {
@@ -296,6 +300,7 @@ export async function forgetStep(env, s) {
   await mark(env, s.id, false);
   if (s.id === 'stripe') await forgetSecret(env, 'stripe_webhook');
   if (s.id === 'resend') await mark(env, 'domain', false);
+  if (s.id === 'shopify') await resetSync(env);
 }
 
 export const stripeMode = async (env) => {

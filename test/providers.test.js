@@ -32,7 +32,9 @@ const good = {
   meta: async () => ({ body: { id: '123' } }),
   tiktok: async () => ({ body: { code: 0, data: { list: [{ advertiser_id: '123456' }] } } }),
   postiz: async () => ({ body: [] }),
-  shopify: async (_method, url) => (url.pathname.endsWith('/access_token') ? { body: { access_token: 'x' } } : { body: { data: { shop: { name: 'Night' } } } }),
+  // Shopify: a day pass, then the list of what her app may do.
+  shopify: async (_method, url) => (url.pathname.endsWith('/access_token') ? { body: { access_token: 'x' } }
+    : { body: { data: { currentAppInstallation: { accessScopes: ['write_products', 'write_publications', 'read_orders', 'write_merchant_managed_fulfillment_orders'].map((handle) => ({ handle })) } } } }),
   whop: async () => ({ body: { id: 'biz_1' } }),
 };
 
