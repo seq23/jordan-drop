@@ -4,7 +4,7 @@ import { readSecret, safeEqual } from './security.js';
 
 const API = 'https://api.stripe.com/v1';
 
-// A key saved on the Connections page wins over the Worker secret. A saved key that cannot be
+// A key saved on the Set up page wins over the Worker secret. A saved key that cannot be
 // read is an error, never a silent fall back to another account.
 export async function stripeKey(env) {
   return (await readSecret(env, 'stripe_secret')) || env.STRIPE_SECRET_KEY || '';

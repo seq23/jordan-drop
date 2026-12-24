@@ -1,16 +1,13 @@
-// More, Start here, Settings and Connections.
+// More, Set up, Settings and Connections.
 import { html, raw, setSetting, clip } from '../lib/core.js';
 import { MORE, hidden } from '../pages/layout.js';
 import { saveSecret, readSecret, secretHint, forgetSecret, setPasscode, checkPasscode, startSession, allow } from '../lib/security.js';
-import { stripeCall, keyMode } from '../lib/stripe.js';
-import { claude } from '../lib/ai.js';
-import { sendEmail } from '../lib/email.js';
-import { view, go, post, field, setupSteps, saveImage } from './common.js';
+import { accounts, saveStep, testStep, forgetStep, step, CHECKED } from '../lib/providers.js';
+import { view, go, post, setupSteps, saveImage } from './common.js';
 
 const MIN_PASSCODE = 6;
 const EMAIL = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/;
-const FROM = /^([^<>]*<[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+>|[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+)$/;
-export const EVENTS = ['checkout.session.completed', 'checkout.session.async_payment_succeeded'];
+const TOO_MANY = 'Too many tests. Wait 15 minutes.';
 
 function more(ctx) {
   return view(ctx, { title: 'More', active: '/admin/more', body: html`<h1>More</h1>
@@ -27,16 +24,83 @@ ${s.to ? html`<p><a class="btn" href="${s.to[0]}">${s.to[1]}</a></p>` : ''}
 ${s.manual ? post(ctx, '/admin/start/mark', s.done ? 'Not done yet' : 'I did this', { fields: { step: s.id, done: s.done ? '' : '1' }, quiet: s.done }) : ''}
 </details>`;
 
-async function start(ctx) {
+const tried = (result) => (result ? html`<p class="flash${result.ok ? '' : ' bad'}" role="status">${result.say}</p>` : '');
+const actions = (ctx, id) => html`<div class="row">${post(ctx, `/admin/connections/test#${id}`, 'Test again', { fields: { what: id }, quiet: true })}
+${post(ctx, '/admin/connections/forget', 'Remove', { fields: { what: id }, link: true })}</div>`;
+
+// One box she types in. A saved secret is never put back on the page, only its last few letters.
+async function box(ctx, f, hint) {
+  let now = '';
+  if (f.kind === 'text') { try { now = await readSecret(ctx.env, f.name); } catch { now = ''; } }
+  const kept = hint ? html` <span class="muted">${hint === 'saved' || f.kind === 'text' ? 'Saved.' : `Saved. Ends in ${hint}.`}</span>` : '';
+  return html`<label for="${f.name}">${f.label}${kept}</label>
+<input id="${f.name}" name="${f.name}" autocomplete="off" spellcheck="false" autocapitalize="off"${f.kind === 'secret' ? raw(' type="password"') : html` type="text" value="${now}"`}${f.placeholder ? html` placeholder="${f.placeholder}"` : ''}>`;
+}
+
+// Stripe tells the shop about each paid order. We set that up; this is the way to do it by hand.
+function orderLink(ctx, hint) {
+  const on = !!(hint || ctx.env.STRIPE_WEBHOOK_SECRET);
+  return html`<p class="hint">We also set up the order link with Stripe for you. It is ${on ? 'on' : 'off'}.</p>
+<details><summary>Set up the order link by hand</summary>
+<p>Only do this if the line above says it is off.</p>
+<p><a href="https://dashboard.stripe.com/test/webhooks" target="_blank" rel="noopener">Open the Stripe page for this</a></p>
+<p>Add this web address: <span id="hookurl">${ctx.origin}/stripe/webhook</span></p>
+<p>Pick "checkout.session.completed" and "checkout.session.async_payment_succeeded". Then copy the "Signing secret".</p>
+<form method="post" action="/admin/connections/save#stripe">${hidden(ctx.session.csrf)}<input type="hidden" name="what" value="webhook">
+<label for="stripe_webhook">Signing secret (starts with whsec_)</label><input id="stripe_webhook" name="stripe_webhook" type="password" autocomplete="off" spellcheck="false">
+<p><button class="quiet">Save</button></p></form></details>`;
+}
+
+async function accountCard(ctx, s, n, { open, result }, extra) {
+  const boxes = await Promise.all(s.fields.map((f, i) => box(ctx, f, s.hints[i])));
+  return html`<details class="card" id="${s.id}"${open ? raw(' open') : ''}>
+<summary>${s.done ? html`<span class="pill good">Connected</span>` : html`<span class="pill pink">${n}</span>`} ${s.title}</summary>
+${tried(result)}
+${s.optional ? html`<p><span class="tag">You can skip this</span></p>` : ''}
+<p>${s.why}</p>
+<p><b>Cost:</b> ${s.cost} <span class="muted">(checked ${CHECKED})</span></p>
+<p>${s.links.map(([href, label]) => html`<a class="btn quiet" href="${href}" target="_blank" rel="noopener">${label}</a> `)}</p>
+<ol>${s.how.map((h) => html`<li>${h}</li>`)}</ol>
+<p><b>You will see:</b> ${s.see}</p>
+${s.note ? html`<p class="hint">${s.note}</p>` : ''}
+<form method="post" action="/admin/connections/save#${s.id}">${hidden(ctx.session.csrf)}<input type="hidden" name="what" value="${s.id}">
+${boxes}
+<p><button>Save and test</button></p></form>
+${s.saved ? actions(ctx, s.id) : ''}
+${extra || ''}
+</details>`;
+}
+
+// The Set up page: what her shop needs, then one card for each account, in order.
+async function start(ctx, { open, result, flash, bad, status } = {}) {
   const steps = await setupSteps(ctx);
   const need = steps.filter((s) => !s.optional);
   const done = need.filter((s) => s.done).length;
   const next = need.find((s) => !s.done);
-  return view(ctx, { title: 'Start here', active: '/admin/start', body: html`<h1>Start here</h1>
-<p><b>${done} of ${need.length}</b> steps done. Do them in order.</p>
+  const list = await accounts(ctx.env);
+  const connected = list.filter((a) => a.done).length;
+  const nextAccount = list.find((a) => !a.optional && !a.done);
+  const openId = open || ctx.url.searchParams.get('open') || nextAccount?.id;
+  const stripeExtra = async (s) => {
+    const practice = !s.hints[0] && ctx.env.STRIPE_SECRET_KEY;
+    return html`${practice ? html`<p class="hint">Your shop is using a practice key now. No real money moves. Paste your own to get paid.</p>` : ''}
+${orderLink(ctx, await secretHint(ctx.env, 'stripe_webhook'))}`;
+  };
+  const cards = [];
+  for (const [i, s] of list.entries()) {
+    cards.push(await accountCard(ctx, s, i + 1, { open: s.id === openId, result: s.id === open ? result : null }, s.id === 'stripe' ? await stripeExtra(s) : ''));
+  }
+  return view(ctx, { title: 'Set up', active: '/admin/start', bad, status: status ?? (result && !result.ok ? 400 : 200), flash: result ? '' : flash, body: html`<h1>Set up</h1>
+${next || nextAccount ? html`<p>Do these in order. You can stop and come back.</p>` : html`<p class="card">You did every step you need. Your shop is ready.</p>`}
+<h2>Your shop</h2>
+<p><b>${done} of ${need.length}</b> steps done.</p>
 <progress value="${done}" max="${need.length}">${done} of ${need.length}</progress>
-${next ? '' : html`<p class="card">You did every step. Your shop is ready.</p>`}
-${steps.map((s, i) => stepCard(ctx, s, i + 1, s.id === next?.id))}` });
+${steps.map((s, i) => stepCard(ctx, s, i + 1, s.id === next?.id))}
+<h2>Your accounts</h2>
+<p><b>${connected} of ${list.length}</b> connected.</p>
+<progress value="${connected}" max="${list.length}">${connected} of ${list.length}</progress>
+<p class="hint">Each key is like a password just for your shop. We lock up each key and never show it again. We never ask you for a bank password or card number.</p>
+${cards}` });
 }
 
 async function settingsPage(ctx, { flash, bad, status, values } = {}) {
@@ -108,132 +172,52 @@ async function changePasscode(ctx) {
   return res;
 }
 
-const saved = (hint) => (hint ? html`<p><span class="pill">Saved</span> <span class="muted">${hint === 'saved' ? '' : `ends in ${hint}`}</span></p>` : html`<p><span class="tag">Not set up yet</span></p>`);
-const keyForm = (ctx, name, inputs) => html`<form method="post" action="/admin/connections/save">${hidden(ctx.session.csrf)}<input type="hidden" name="what" value="${name}">${inputs}
-<p><button>Save</button></p></form>`;
-const testAndForget = (ctx, name) => html`<p class="row">${post(ctx, '/admin/connections/test', 'Test', { fields: { what: name }, quiet: true })}
-${post(ctx, '/admin/connections/forget', 'Remove', { fields: { what: name }, link: true })}</p>`;
-const secretInput = (id, label) => html`<label for="${id}">${label}</label><input id="${id}" name="${id}" type="password" autocomplete="off" spellcheck="false">`;
-
-async function connections(ctx, { flash, bad, status } = {}) {
-  const [stripe, hook, resend, from, key] = await Promise.all(['stripe_secret', 'stripe_webhook', 'resend_key', 'email_from', 'claude_key'].map((n) => secretHint(ctx.env, n)));
-  const practice = !stripe && ctx.env.STRIPE_SECRET_KEY;
-  return view(ctx, { title: 'Connections', active: '/admin/connections', flash, bad, status, body: html`<h1>Connections</h1>
-<p>Each key is like a password. We lock it up and never show it again.</p>
-<section class="card" id="stripe"><h2>Stripe, so you get paid</h2>${saved(stripe)}
-${practice ? html`<p class="hint">Your shop is using a practice key now. No real money moves. Paste your own to get paid.</p>` : ''}
-<p><a href="https://dashboard.stripe.com/test/apikeys" target="_blank" rel="noopener">Open the Stripe keys page</a></p>
-${keyForm(ctx, 'stripe', secretInput('stripe_secret', 'Secret key (starts with sk_)'))}
-${stripe || practice ? testAndForget(ctx, 'stripe') : ''}
-<p class="hint">We also set up the order link with Stripe for you. ${hook || ctx.env.STRIPE_WEBHOOK_SECRET ? 'It is on.' : 'It is off.'}</p>
-<details><summary>Set up the order link by hand</summary>
-<p>Only do this if the line above says it is off.</p>
-<p>Web address to paste in Stripe: <span id="hookurl">${ctx.origin}/stripe/webhook</span></p>
-${keyForm(ctx, 'webhook', secretInput('stripe_webhook', 'Signing secret (starts with whsec_)'))}</details></section>
-<section class="card" id="claude"><h2>Claude, for better writing (you can skip this)</h2>${saved(key)}
-<p class="hint">A free helper writes for you now. Claude charges a small amount each time, so set a spending limit first.</p>
-<p><a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener">Get a Claude key</a></p>
-${keyForm(ctx, 'claude', secretInput('claude_key', 'Claude key (starts with sk-ant-)'))}
-${key ? testAndForget(ctx, 'claude') : ''}</section>
-<section class="card" id="email"><h2>Automatic emails (you can skip this)</h2>${saved(resend && from ? resend : '')}
-<p class="hint">Without this, you send each email from your own phone. To use it you need a web address you own.</p>
-<p><a href="https://resend.com/signup" target="_blank" rel="noopener">Make a Resend account</a></p>
-${keyForm(ctx, 'email', html`${secretInput('resend_key', 'Resend key (starts with re_)')}
-<label for="email_from">Send from (an email at your web address)</label><input id="email_from" name="email_from" autocomplete="off" placeholder="DOLLED <hello@yourname.com>">`)}
-${resend && from ? testAndForget(ctx, 'email') : ''}</section>` });
-}
-
-const bad = (ctx, why, status = 400) => connections(ctx, { flash: why, bad: true, status });
-
-// Stripe can create the order link itself, so she never has to copy a second secret.
-// A link this shop made before (same address) is removed first, or Stripe would call twice.
-export async function makeWebhook(env, key, origin) {
-  const url = `${origin}/stripe/webhook`;
-  if (!url.startsWith('https://')) return false;
-  const list = await stripeCall(env, 'GET', '/webhook_endpoints?limit=100', null, { key });
-  if (!list.ok) return false;
-  const body = { url, enabled_events: Object.fromEntries(EVENTS.map((e, i) => [i, e])) };
-  const made = await stripeCall(env, 'POST', '/webhook_endpoints', body, { key });
-  if (!made.ok || !made.data?.secret) return false;
-  await saveSecret(env, 'stripe_webhook', made.data.secret);
-  for (const old of list.data.data || []) {
-    if (old.url === url && old.id !== made.data.id) await stripeCall(env, 'DELETE', `/webhook_endpoints/${encodeURIComponent(old.id)}`, null, { key });
-  }
-  return true;
+async function connections(ctx) {
+  const list = await accounts(ctx.env);
+  return view(ctx, { title: 'Connections', active: '/admin/connections', body: html`<h1>Connections</h1>
+<p>This shows what your shop is linked to. Open Set up to link more.</p>
+${list.map((a) => html`<section class="card"><h2>${a.title}</h2>
+<p>${a.done ? html`<span class="pill good">Connected</span>` : html`<span class="tag">Not connected yet</span>`}</p>
+<p><a class="btn quiet" href="/admin/start?open=${a.id}#${a.id}">Set up</a></p>
+${a.saved ? actions(ctx, a.id) : ''}</section>`)}` });
 }
 
 async function saveKeys(ctx) {
-  const { env, form, origin } = ctx;
+  const { env, form } = ctx;
   const what = String(form.get('what') || '');
-  const v = (k) => clip(form.get(k), 300);
-  if (what === 'stripe') {
-    const key = v('stripe_secret');
-    if (/^pk_/.test(key)) return bad(ctx, 'That is the public key. Copy the one called "Secret key". It starts with sk_.');
-    if (!/^(sk|rk)_(test|live)_[A-Za-z0-9]{8,}$/.test(key)) return bad(ctx, 'That does not look like a Stripe secret key. It starts with sk_.');
-    const check = await stripeCall(env, 'GET', '/balance', null, { key });
-    if (!check.ok) return bad(ctx, `Stripe did not take that key. ${check.error}`);
-    await saveSecret(env, 'stripe_secret', key);
-    // The old signing secret belongs to the old account or mode.
-    await forgetSecret(env, 'stripe_webhook');
-    const linked = await makeWebhook(env, key, origin);
-    const money = keyMode(key) === 'live' ? 'Real money is now on.' : 'This is a test key, so no real money moves.';
-    return connections(ctx, { flash: `Stripe is connected. ${money} ${linked ? 'The order link is set up too.' : 'Set up the order link by hand, below.'}`, bad: !linked });
-  }
+  if (!(await allow(env, 'test-key', 30))) return start(ctx, { flash: TOO_MANY, bad: true, status: 429 });
   if (what === 'webhook') {
-    const secret = v('stripe_webhook');
-    if (!/^whsec_[A-Za-z0-9]{8,}$/.test(secret)) return bad(ctx, 'That does not look like a signing secret. It starts with whsec_.');
+    const secret = clip(form.get('stripe_webhook'), 300);
+    if (!/^whsec_[A-Za-z0-9]{8,}$/.test(secret)) return start(ctx, { open: 'stripe', result: { ok: false, say: 'That does not look like a signing secret. It starts with whsec_.' } });
     await saveSecret(env, 'stripe_webhook', secret);
-    return go('/admin/connections', 'saved');
+    return go('/admin/start?open=stripe', 'saved');
   }
-  if (what === 'claude') {
-    const key = v('claude_key');
-    if (!/^sk-ant-[A-Za-z0-9_-]{8,}$/.test(key)) return bad(ctx, 'That does not look like a Claude key. It starts with sk-ant-.');
-    await saveSecret(env, 'claude_key', key);
-    return go('/admin/connections', 'connected');
+  const s = step(what);
+  if (!s) return start(ctx, { flash: 'Pick something to save.', bad: true, status: 400 });
+  const typed = Object.fromEntries(s.fields.map((f) => [f.name, clip(form.get(f.name), 300)]));
+  let result;
+  try {
+    result = await saveStep(env, s, typed, ctx);
+  } catch {
+    result = { ok: false, say: 'That did not work. Paste it again and press Save and test.' };
   }
-  if (what === 'email') {
-    const key = v('resend_key');
-    const from = v('email_from');
-    if (!/^re_[A-Za-z0-9_]{8,}$/.test(key)) return bad(ctx, 'That does not look like a Resend key. It starts with re_.');
-    if (!FROM.test(from)) return bad(ctx, 'Write the "send from" email like hello@yourname.com.');
-    await saveSecret(env, 'resend_key', key);
-    await saveSecret(env, 'email_from', from);
-    return go('/admin/connections', 'connected');
-  }
-  return bad(ctx, 'Pick something to save.');
+  return start(ctx, { open: s.id, result });
 }
 
 async function testKey(ctx) {
-  const { env, form, settings } = ctx;
-  if (!(await allow(env, 'test-key', 10))) return bad(ctx, 'Too many tests. Wait 15 minutes.', 429);
-  const what = String(form.get('what') || '');
-  const good = (flash) => connections(ctx, { flash });
-  try {
-    if (what === 'stripe') {
-      const r = await stripeCall(env, 'GET', '/balance');
-      return r.ok ? good(`Stripe works. ${r.data.livemode ? 'Real money is on.' : 'This is test mode.'}`) : bad(ctx, `Stripe did not work. ${r.error}`);
-    }
-    if (what === 'claude') {
-      const key = await readSecret(env, 'claude_key');
-      if (!key) return bad(ctx, 'Save your Claude key first.');
-      const r = await claude(key, { system: 'Answer with one word.', prompt: 'Say ready.', maxTokens: 200 });
-      return r.ok ? good('Claude works.') : bad(ctx, `Claude did not work. ${r.why}`);
-    }
-    if (what === 'email') {
-      if (!settings.contact_email) return bad(ctx, 'Add your shop email under Settings first. The test goes there.');
-      const r = await sendEmail(env, { to: settings.contact_email, subject: 'TEST from your shop', body: 'This is a TEST. Your shop can send email.', kind: 'test' });
-      return r.sent ? good(`Sent. Look in ${settings.contact_email}.`) : bad(ctx, `It did not send. ${r.why}`);
-    }
-  } catch {
-    return bad(ctx, 'That did not work. Paste the key again and save.');
-  }
-  return bad(ctx, 'Pick something to test.');
+  const { env, form } = ctx;
+  if (!(await allow(env, 'test-key', 30))) return start(ctx, { flash: TOO_MANY, bad: true, status: 429 });
+  const s = step(String(form.get('what') || ''));
+  if (!s) return start(ctx, { flash: 'Pick something to test.', bad: true, status: 400 });
+  return start(ctx, { open: s.id, result: await testStep(env, s, ctx) });
 }
 
 async function forget(ctx) {
-  const names = { stripe: ['stripe_secret', 'stripe_webhook'], webhook: ['stripe_webhook'], claude: ['claude_key'], email: ['resend_key', 'email_from'] };
-  for (const n of names[ctx.form.get('what')] || []) await forgetSecret(ctx.env, n);
-  return go('/admin/connections', 'forgot');
+  const what = String(ctx.form.get('what') || '');
+  const s = step(what);
+  if (what === 'webhook') await forgetSecret(ctx.env, 'stripe_webhook');
+  else if (s) await forgetStep(ctx.env, s);
+  return go(s ? `/admin/start?open=${s.id}` : '/admin/start', 'forgot');
 }
 
 export async function setupRoutes(ctx) {

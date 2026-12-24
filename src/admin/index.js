@@ -4,6 +4,7 @@ import { hasPasscode, setPasscode, checkPasscode, allow, clientIp, startSession,
 import { doorPage, hidden } from '../pages/layout.js';
 import { usd, profit } from '../lib/money.js';
 import { paidOrders, missedNewDate } from '../lib/orders.js';
+import { accounts } from '../lib/providers.js';
 import { view, go, modeOf, counted, dayKey, needsHer, setupSteps, weekAgo } from './common.js';
 import { shopRoutes } from './shop.js';
 import { talkRoutes } from './talk.js';
@@ -87,20 +88,28 @@ async function home(ctx) {
   const daily = days.map((d) => profit(orders.filter((o) => dayKey(o.paid_at) === d), expenses.filter((e) => e.day === d)).profit);
 
   const steps = await setupSteps(ctx);
-  const left = steps.filter((s) => !s.done && !s.optional);
+  const list = await accounts(env);
+  const need = [
+    ...steps.filter((s) => !s.done && !s.optional).map((s) => [`/admin/start#${s.id}`, s.title]),
+    ...list.filter((a) => !a.done && !a.optional).map((a) => [`/admin/start?open=${a.id}#${a.id}`, a.title]),
+  ];
+  // Your name first, then the accounts that take money and send email, then the rest.
+  const rank = ([href]) => (href.endsWith('#details') ? 0 : href.includes('?open=') ? 1 : 2);
+  need.sort((a, b) => rank(a) - rank(b));
   const todos = [];
   for (const o of problems.slice(0, 2)) todos.push([`/admin/orders/${o.id}`, o.delay_reply === 'cancel' ? `Order #${o.id}: she wants her money back` : missedNewDate(o, at) ? `Order #${o.id} missed the new date. Ship it or refund it` : `Order #${o.id} is late. Tell her today`]);
   for (const o of toShip.filter((o) => !needsHer(o, at))) todos.push([`/admin/orders/${o.id}`, `Send order #${o.id} to your supplier`]);
-  for (const s of left) todos.push([`/admin/start#${s.id}`, s.title]);
+  todos.push(...need);
   todos.push(['/admin/research', 'Look for a new product'], ['/admin/friends', 'Text a friend your link'], ['/admin/products', 'Check your prices']);
 
   const health = problems.length ? `${problems.length === 1 ? 'One order needs' : `${problems.length} orders need`} you today.`
     : toShip.length ? 'You have sales to send out. Nice work.'
-    : left.length ? `${left.length} setup step${left.length === 1 ? '' : 's'} left before you are ready.`
+    : need.length ? `${need.length} setup step${need.length === 1 ? '' : 's'} left before you are ready.`
     : 'Everything looks good today.';
 
   return view(ctx, { title: 'Home', active: '/admin', body: html`
 <h1>Hi, ${settings.owner_name}</h1><p>${health}</p>
+${need.length ? html`<a class="card todo" href="/admin/start">Set up your shop: ${list.filter((a) => a.done).length} of ${list.length} accounts connected</a>` : ''}
 <div class="tiles">
 <a class="tile" href="/admin/money"><span>Sales today</span><b>${usd(sales)}</b></a>
 <a class="tile" href="/admin/money"><span>Profit this week</span><b>${usd(week)}</b></a>

@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { makeShop, withFetch } from './harness.js';
 import { createPending, markPaid, getOrder } from '../src/lib/orders.js';
-import { readSecret } from '../src/lib/security.js';
+import { readSecret, saveSecret } from '../src/lib/security.js';
 
 const ADDRESS = { line1: '1 A St', city: 'Austin', state: 'TX', postal_code: '78701', country: 'US' };
 const ok = async () => ({ body: {} });
@@ -67,34 +67,37 @@ test('log out: the old cookie stops working', async () => {
 test('connections: each key is saved only when it looks right, tested live, and forgotten', async () => {
   const shop = await shopIn({ STRIPE_SECRET_KEY: undefined });
   await shop.post('/admin/settings/save', { store_name: 'Night Shop', owner_name: 'Jordan', contact_email: 'shop@example.com', shipping: '5', free: '60' });
+  const save = (fields) => shop.post('/admin/connections/save', fields);
   await withFetch(async (method, url) => {
     if (url.pathname === '/v1/messages') return { body: { content: [{ type: 'text', text: 'ready' }] } };
     if (url.pathname === '/v1/webhook_endpoints' && method === 'POST') return { body: { id: 'we_1', secret: 'whsec_madeForTest1' } };
     if (url.pathname === '/v1/webhook_endpoints') return { body: { data: [] } };
     return { body: { livemode: false, id: 'em_1' } };
   }, async (calls) => {
-    assert.equal((await shop.post('/admin/connections/save', { what: 'stripe', stripe_secret: 'pk_test_abcdefgh1' })).status, 400);
+    assert.equal((await save({ what: 'stripe', stripe_secret: 'pk_test_abcdefgh1' })).status, 400);
     assert.equal(await readSecret(shop.env, 'stripe_secret'), '');
-    says(await shop.post('/admin/connections/save', { what: 'stripe', stripe_secret: 'sk_test_abcdefgh1' }), 'Stripe is connected');
+    says(await save({ what: 'stripe', stripe_secret: 'sk_test_abcdefgh1' }), 'Stripe works');
     assert.equal(await readSecret(shop.env, 'stripe_secret'), 'sk_test_abcdefgh1');
-    moved(await shop.post('/admin/connections/save', { what: 'webhook', stripe_webhook: 'whsec_handPasted1' }), '/admin/connections');
+    moved(await save({ what: 'webhook', stripe_webhook: 'whsec_handPasted1' }), '/admin/start?open=stripe');
     assert.equal(await readSecret(shop.env, 'stripe_webhook'), 'whsec_handPasted1');
-    moved(await shop.post('/admin/connections/save', { what: 'claude', claude_key: 'sk-ant-abcdefgh1' }), '/admin/connections');
-    moved(await shop.post('/admin/connections/save', { what: 'email', resend_key: 're_abcdefgh1', email_from: 'hello@example.com' }), '/admin/connections');
+    says(await save({ what: 'claude', claude_key: 'sk-ant-abcdefgh1' }), 'Claude works');
+    says(await save({ what: 'resend', resend_key: 're_abcdefgh1' }), 'Sent. Look in');
+    says(await save({ what: 'domain', email_from: 'hello@example.com' }), 'Sent. Look in');
     const seen = calls.length;
     says(await shop.post('/admin/connections/test', { what: 'stripe' }), 'Stripe works');
     says(await shop.post('/admin/connections/test', { what: 'claude' }), 'Claude works');
-    says(await shop.post('/admin/connections/test', { what: 'email' }), 'Sent. Look in');
-    assert.equal(calls.length, seen + 3, 'each Test button makes one live call');
+    says(await shop.post('/admin/connections/test', { what: 'resend' }), 'Sent. Look in');
+    says(await shop.post('/admin/connections/test', { what: 'domain' }), 'Sent. Look in');
+    assert.equal(calls.length, seen + 4, 'each Test button makes one live call');
   });
   await withFetch(async () => ({ status: 401, body: { error: { message: 'bad key' } } }), async () => {
-    for (const [what, words] of [['stripe', 'Stripe did not work'], ['claude', 'Claude did not work'], ['email', 'It did not send']]) {
+    for (const [what, words] of [['stripe', 'Stripe did not take that key'], ['claude', 'Claude did not work'], ['resend', 'It did not send'], ['domain', 'It did not send']]) {
       const res = await shop.post('/admin/connections/test', { what });
       says(res, words);
       assert.equal(res.status, 400);
     }
   });
-  for (const what of ['stripe', 'claude', 'email']) await shop.post('/admin/connections/forget', { what });
+  for (const what of ['stripe', 'claude', 'resend', 'domain']) moved(await shop.post('/admin/connections/forget', { what }), `/admin/start?open=${what}&m=forgot`);
   for (const name of ['stripe_secret', 'stripe_webhook', 'claude_key', 'resend_key', 'email_from']) assert.equal(await readSecret(shop.env, name), '', name);
 });
 
@@ -190,7 +193,8 @@ test('messages: an email goes only to the buyer on the order; fit keeps her word
   says(await shop.post('/admin/messages/send', { ...base, body: private_, do: 'fit' }), private_);
   for (const word of ['Buyer', '1 A St', 'Austin', '78701']) assert.ok(!asked.includes(word), `${word} reached the model`);
   await withFetch(async () => ({ body: { id: 'em_1' } }), async (calls) => {
-    await shop.post('/admin/connections/save', { what: 'email', resend_key: 're_abcdefgh1', email_from: 'hello@example.com' });
+    await saveSecret(shop.env, 'resend_key', 're_abcdefgh1');
+    await saveSecret(shop.env, 'email_from', 'hello@example.com');
     says(await shop.post('/admin/messages/send', { ...base, do: 'email', to: 'stranger@example.com' }), 'Sent to buyer@example.com');
     const mail = calls.filter((c) => c.url.includes('resend'));
     assert.equal(mail.length, 1);

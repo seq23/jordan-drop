@@ -12,11 +12,17 @@ export async function emailReady(env) {
   return key && from ? { key, from } : null;
 }
 
-export async function sendEmail(env, { to, subject, body, orderId = null, kind }) {
+// `from` is set only by the setup tests, which try a sender before (or without) saving it.
+export async function sendEmail(env, { to, subject, body, orderId = null, kind, from = null }) {
   const meta = await run(env, 'INSERT INTO outbox (order_id,kind,to_email,subject,body,created_at) VALUES (?1,?2,?3,?4,?5,?6)', orderId, kind, to || '', subject, body, now());
   const id = meta.last_row_id;
   let cfg;
-  try { cfg = await emailReady(env); } catch { return { sent: false, id, why: 'Your Resend key could not be read. Save it again under Connections. For now, copy this message and send it from your own email.' }; }
+  try {
+    if (from) {
+      const key = await readSecret(env, 'resend_key');
+      cfg = key ? { key, from } : null;
+    } else cfg = await emailReady(env);
+  } catch { return { sent: false, id, why: 'Your Resend key could not be read. Open Set up and save it again. For now, copy this message and send it from your own email.' }; }
   if (!cfg) return { sent: false, id, why: 'Resend is not connected yet. Copy this message and send it from your own email.' };
   if (!to) return { sent: false, id, why: 'This order has no email address.' };
   try {

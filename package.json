@@ -6,5 +6,9 @@
     "test": "node --test --test-reporter=dot test/*.test.js",
     "dev": "wrangler dev",
     "deploy": "wrangler d1 migrations apply jordan-drop --remote && wrangler deploy"
+  },
+  "devDependencies": {
+    "flesch-kincaid": "^2.0.1",
+    "syllable": "^5.0.1"
   }
 }

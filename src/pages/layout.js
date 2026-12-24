@@ -30,9 +30,9 @@ ${mode === 'test' ? html`<div class="testbar">TEST mode. No real money moves.</d
 export const TABS = [['/admin', 'Home'], ['/admin/research', 'Research'], ['/admin/products', 'Products'], ['/admin/orders', 'Orders'], ['/admin/messages', 'Messages']];
 export const MORE = [
   ['/admin/friends', 'Friends', 'Text your friends your link'], ['/admin/reviews', 'Reviews', 'What buyers said'],
-  ['/admin/suppliers', 'Suppliers', 'Where to buy stock'], ['/admin/connections', 'Connections', 'Claude, Stripe and email'],
+  ['/admin/suppliers', 'Suppliers', 'Where to buy stock'], ['/admin/connections', 'Connections', 'What your shop is linked to'],
   ['/admin/money', 'Money', 'Sales, costs and profit'], ['/admin/settings', 'Settings', 'Your details, photo, passcode'],
-  ['/admin/start', 'Start here', 'Your setup list'],
+  ['/admin/start', 'Set up', 'Step by step, at your pace'],
 ];
 
 // active: the path of the tab to light up. flash: one line shown at the top after an action.
