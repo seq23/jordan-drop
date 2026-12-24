@@ -189,7 +189,7 @@ test('messages: an email goes only to the buyer on the order; fit keeps her word
   const private_ = 'Buyer, 1 A St is in Austin 78701.';
   says(await shop.post('/admin/messages/send', { ...base, body: private_, do: 'fit' }), private_);
   for (const word of ['Buyer', '1 A St', 'Austin', '78701']) assert.ok(!asked.includes(word), `${word} reached the model`);
-  await withFetch(ok, async (calls) => {
+  await withFetch(async () => ({ body: { id: 'em_1' } }), async (calls) => {
     await shop.post('/admin/connections/save', { what: 'email', resend_key: 're_abcdefgh1', email_from: 'hello@example.com' });
     says(await shop.post('/admin/messages/send', { ...base, do: 'email', to: 'stranger@example.com' }), 'Sent to buyer@example.com');
     const mail = calls.filter((c) => c.url.includes('resend'));
