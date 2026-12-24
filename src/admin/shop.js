@@ -208,10 +208,8 @@ async function productRoutes(ctx, id, action) {
 }
 
 const itemLines = (o) => JSON.parse(o.items);
-const shipBlock = (o) => {
-  const a = JSON.parse(o.address || '{}');
-  return [o.name, a.line1, a.line2, [a.city, a.state, a.postal_code].filter(Boolean).join(', '), a.country, o.phone].filter(Boolean).join('\n');
-};
+// The address is stored as plain lines (orders.js addressText).
+const shipBlock = (o) => [o.name, o.address, o.phone].filter(Boolean).join('\n');
 
 async function orderList(ctx) {
   const at = now();

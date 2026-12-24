@@ -85,10 +85,12 @@ export function redact(text, order) {
   const hide = (value) => { const tag = `[[${secrets.length}]]`; secrets.push(value); return tag; };
   let clean = String(text).replace(/https?:\/\/\S+/g, hide);
   if (order) {
-    const address = JSON.parse(order.address || '{}');
+    // The stored address is plain lines, the last one "City, ST 12345": hide each line, then the zip and city alone.
+    const lines = String(order.address || '').split('\n').map((l) => l.trim());
+    const [, city, zip] = /^(.*), [A-Z]{2} (\d{5}(?:-\d{4})?)$/.exec(lines.at(-1) || '') || [];
     const full = String(order.name || '').trim();
     const rest = full.split(/\s+/).slice(1).join(' ');
-    for (const value of [order.email, order.phone, address.line1, address.line2, address.postal_code, address.city, rest]) {
+    for (const value of [order.email, order.phone, ...lines, zip, city, rest]) {
       if (value && String(value).length > 1) clean = clean.split(String(value)).join(hide(String(value)));
     }
   }

@@ -141,6 +141,8 @@ test('orders: sent, shipped, delivered and late each move the order', async () =
   const shop = await shopIn();
   const id = await paidOrder(shop);
   const at = `/admin/orders/${id}`;
+  // A real paid order opens, with her buyer's address ready to copy to the supplier.
+  says(await shop.req(at), 'TEST Buyer\n1 A St\nAustin, TX 78701');
   moved(await shop.post(`${at}/sent`, { ref: 'CJ-1' }), at);
   const sent = await getOrder(shop.env, id);
   assert.deepEqual([sent.status, sent.supplier_ref], ['sent', 'CJ-1']);
@@ -181,6 +183,12 @@ test('messages: an email goes only to the buyer on the order; fit keeps her word
   const base = { template: 'shipped', order: String(id), subject: 'Your box', body: 'It is on the way.' };
   says(await shop.post('/admin/messages/send', { ...base, do: 'email' }), 'Email is not set up yet');
   says(await shop.post('/admin/messages/send', { ...base, do: 'fit' }), 'Your words are unchanged');
+  // Her buyer's address and last name never reach the model, and come back in the answer.
+  let asked = '';
+  shop.env.AI = { run: async (_model, { messages }) => { asked = messages[1].content; return { response: asked.split('Message:\n')[1] }; } };
+  const private_ = 'Buyer, 1 A St is in Austin 78701.';
+  says(await shop.post('/admin/messages/send', { ...base, body: private_, do: 'fit' }), private_);
+  for (const word of ['Buyer', '1 A St', 'Austin', '78701']) assert.ok(!asked.includes(word), `${word} reached the model`);
   await withFetch(ok, async (calls) => {
     await shop.post('/admin/connections/save', { what: 'email', resend_key: 're_abcdefgh1', email_from: 'hello@example.com' });
     says(await shop.post('/admin/messages/send', { ...base, do: 'email', to: 'stranger@example.com' }), 'Sent to buyer@example.com');
