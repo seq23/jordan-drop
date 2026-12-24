@@ -49,7 +49,7 @@
     {
       "id": "jordan-sets-up",
       "site": "shop",
-      "who": "Jordan on her phone at night, making her passcode, finding her account list, locking the shop and opening it again. A wrong key answers an error page, so test/admin_posts.test.js covers it, not this walk. Keep this journey last: it makes the passcode, and the walk above needs none. It uses the made-up local start code, so it cannot pass on the live shop.",
+      "who": "Jordan on her phone at night, making her passcode, finding her account list, locking the shop and opening it again, then finding her first paid order (a made-up TEST one from test/journey-seed.sql) and its money. A wrong key answers an error page, so test/admin_posts.test.js covers it, not this walk. Keep this journey last: it makes the passcode, and the walk above needs none. It uses the made-up local start code, so it cannot pass on the live shop.",
       "must": true,
       "steps": [
         { "go": "/admin" },
@@ -66,7 +66,14 @@
         { "see": "Hi again" },
         { "fill": { "Your passcode": "blush-123" } },
         { "tap": "Open my shop" },
-        { "see": "Today's 3 things" }
+        { "see": "Today's 3 things" },
+        { "go": "/admin/orders" },
+        { "see": "TEST Buyer" },
+        { "go": "/admin/orders/1" },
+        { "see": "Test order. No real money" },
+        { "see": "Send it to your supplier" },
+        { "go": "/admin/money" },
+        { "see": "$64.95" }
       ]
     }
   ]

@@ -39,3 +39,12 @@ test('a stranger sees no admin page', async () => {
     assert.match(res.location, /^\/admin\/(login|setup)$/, path);
   }
 });
+
+// At desktop width .product is two columns: a picture and one column of words. A third child drops
+// headings beside the wrong text.
+test('the product page is one picture and one column of words', async () => {
+  const shop = makeShop();
+  const article = (await shop.req('/p/outside-box')).text.match(/<article class="product">([\s\S]*?)<\/article>/)[1];
+  const rest = article.replace(/<figure[\s\S]*?<\/figure>/, '').trim();
+  assert.ok(rest.startsWith('<div class="details">') && rest.endsWith('</div>'), rest.slice(0, 120));
+});

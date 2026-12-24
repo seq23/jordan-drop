@@ -57,10 +57,11 @@ export function product({ settings, p, reviews, origin, mode, count, preview = f
     settings, title: p.name, count, mode, noindex: preview,
     meta: { canonical: `${origin}/p/${p.slug}`, description: p.tagline || p.description.slice(0, 150), image: shareImage(origin, p), type: 'product', ld: preview ? null : productLd({ origin, settings, p, reviews }) },
     body: html`
-<article class="product">
 ${preview ? html`<p class="flash">Preview. Shoppers cannot see this until you publish.</p>` : ''}
+<article class="product">
 <figure class="shot"><img src="${img(p.image)}" alt="${p.name}" width="420" height="420">
 ${drawn(p.image) ? html`<figcaption>Drawing, not a photo</figcaption>` : p.image_is_supplier ? html`<figcaption>Supplier photo</figcaption>` : ''}</figure>
+<div class="details">
 <h1>${p.name}</h1>
 <p class="spread"><span class="price">${usd(p.price_cents)}</span> <span>${shipLine(p)}</span></p>
 <p>${p.tagline}</p>
@@ -72,6 +73,7 @@ ${p.inside ? html`<h2>What is inside</h2><ul class="inside">${lines(p.inside).ma
 ${p.who_for ? html`<h2>Who it is for</h2><p>${p.who_for}</p>` : ''}
 ${p.skin_notes ? html`<h2>Shades and skin tones</h2><p>${p.skin_notes}</p>` : ''}
 <h2>Reviews</h2>${reviewList(reviews)}
+</div>
 </article>` });
 }
 

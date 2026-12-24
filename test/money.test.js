@@ -120,6 +120,17 @@ test('a paid webhook marks the order once and writes one confirmation, even when
   assert.equal(shop.rows("SELECT * FROM outbox WHERE kind = 'order-confirmed'").length, 1);
 });
 
+test('a test order says TEST in its confirmation email; a real order does not', async () => {
+  for (const [key, expected] of [['sk_test_x', true], ['sk_live_x', false]]) {
+    const shop = await paidShop({ STRIPE_SECRET_KEY: key });
+    const body = event({ amount_total: total(shop) });
+    await hook(shop, body, sign(body));
+    const mail = shop.rows("SELECT * FROM outbox WHERE kind = 'order-confirmed'")[0];
+    assert.equal(mail.subject.startsWith('TEST: '), expected, mail.subject);
+    assert.equal(mail.body.startsWith('TEST ORDER. No real money was charged.'), expected);
+  }
+});
+
 test('a finished checkout that is not paid stays unpaid', async () => {
   const shop = await paidShop();
   const body = event({ amount_total: total(shop), payment_status: 'unpaid' });
