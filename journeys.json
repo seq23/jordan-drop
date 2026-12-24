@@ -1,0 +1,50 @@
+{
+  "sites": { "shop": "https://jordan-drop.workers.dev" },
+  "buy_paths": ["/bag"],
+  "allow_errors": [
+    {
+      "name": "Refused to apply a stylesheet because its hash",
+      "reason": "Playwright's own screenshot step adds a style that our security policy blocks in WebKit. A plain page load logs no error. test/trust.test.js fails if a page ever carries an inline style."
+    }
+  ],
+  "journeys": [
+    {
+      "id": "buy-a-box",
+      "site": "shop",
+      "who": "A shopper on her phone who came from a TikTok link and wants the night-out box before Friday",
+      "must": true,
+      "steps": [
+        { "go": "/" },
+        { "see": "Your night-out kit" },
+        { "tap": "The Outside box" },
+        { "see": "What is inside" },
+        { "tap": "Add to bag" },
+        { "see": "Your bag" },
+        { "stop_before": "Check out" }
+      ]
+    },
+    {
+      "id": "shipping-before-paying",
+      "site": "shop",
+      "who": "A shopper on her phone checking when it ships and how returns work before she pays",
+      "must": true,
+      "steps": [
+        { "go": "/" },
+        { "tap": "Shipping & returns" },
+        { "see": "Shipping" }
+      ]
+    },
+    {
+      "id": "jordan-first-open",
+      "site": "shop",
+      "who": "Jordan opening her back room on her phone for the first time",
+      "must": true,
+      "steps": [
+        { "go": "/admin" },
+        { "see": "Welcome, Jordan" },
+        { "fill": { "Start code": "not-the-code", "Your new passcode": "blush-123", "Type it again": "blush-123" } },
+        { "stop_before": "Make my passcode" }
+      ]
+    }
+  ]
+}

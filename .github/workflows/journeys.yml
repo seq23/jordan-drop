@@ -1,0 +1,14 @@
+# Walks journeys.json in a real browser on every pull request and crawls for dead ends. Never presses pay or send.
+# The server runs on this machine only, with made-up local values. No secrets.
+name: journeys
+on:
+  pull_request:
+jobs:
+  journeys:
+    uses: seq23/seq-bin/.github/workflows/journeys.yml@v1
+    with:
+      server_command: "npx --yes wrangler@4 d1 migrations apply jordan-drop --local && npx --yes wrangler@4 dev --local --port 8787 --var FIRST_PASSCODE:start-code --var ENCRYPTION_KEY:local-only-key"
+      server_url: "http://localhost:8787"
+      base: "shop=http://localhost:8787"
+      dead_ends: true
+      strict: false

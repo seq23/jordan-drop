@@ -241,18 +241,30 @@ async function refundOverdue(env) {
   }
 }
 
+// Hidden from search until she says go. The variable SHOW_IN_SEARCH=yes lets Google and Bing list the shop.
+function searchGate(res, env) {
+  if (env.SHOW_IN_SEARCH === 'yes') return res;
+  const out = new Response(res.body, res);
+  out.headers.set('x-robots-tag', 'noindex');
+  return out;
+}
+
 export default {
   async scheduled(event, env, ctx) {
     ctx.waitUntil(refundOverdue(env));
   },
   async fetch(req, env, ctx) {
-    const url = new URL(req.url);
-    try {
-      if (url.pathname === '/admin' || url.pathname.startsWith('/admin/')) return await admin(req, env, url, ctx);
-      return await storefront(req, env, url, ctx);
-    } catch (err) {
-      console.log('error', url.pathname, err?.stack || String(err));
-      return page('<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>Oops</title><link rel="stylesheet" href="/style.css"><main class="wrap"><h1>Something went wrong</h1><p>Nothing was lost. Go back and try again in a minute.</p><p><a href="/">Back to the start</a></p></main>', { status: 500 });
-    }
+    return searchGate(await handle(req, env, ctx), env);
   },
 };
+
+async function handle(req, env, ctx) {
+  const url = new URL(req.url);
+  try {
+    if (url.pathname === '/admin' || url.pathname.startsWith('/admin/')) return await admin(req, env, url, ctx);
+    return await storefront(req, env, url, ctx);
+  } catch (err) {
+    console.log('error', url.pathname, err?.stack || String(err));
+    return page('<meta name="viewport" content="width=device-width,initial-scale=1"><title>Oops</title><link rel="stylesheet" href="/style.css"><main class="wrap"><h1>Something went wrong</h1><p>Nothing was lost. Go back and try again in a minute.</p><p><a href="/">Back to the start</a></p></main>', { status: 500 });
+  }
+}

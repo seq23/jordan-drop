@@ -113,3 +113,27 @@ test('a written text keeps the greeting, our link and the no-pressure line, and 
     assert.ok(text.length <= MAX_TEXT);
   }
 });
+
+test('the shop stays out of search until she says go', async () => {
+  const hidden = makeShop();
+  for (const path of ['/', '/p/outside-box', '/links', '/shipping-returns', '/admin/setup']) {
+    assert.equal((await hidden.req(path)).headers.get('x-robots-tag'), 'noindex', path);
+  }
+  const open = makeShop({ SHOW_IN_SEARCH: 'yes' });
+  assert.equal((await open.req('/p/outside-box')).headers.get('x-robots-tag'), null);
+});
+
+test('no page carries an inline style, so the security policy never blocks our own look', async () => {
+  const shop = makeShop();
+  const seen = [];
+  const look = async (path) => {
+    const r = await shop.req(path);
+    if (r.status !== 200) return;
+    seen.push(path);
+    assert.doesNotMatch(r.text, /<style|\sstyle=/i, path);
+  };
+  for (const path of ['/', '/p/outside-box', '/p/pull-up-set', '/bag', '/links', '/shipping-returns', '/contact', '/admin/setup']) await look(path);
+  await shop.signIn();
+  for (const page of ['', '/research', '/products', '/orders', '/messages', '/friends', '/reviews', '/suppliers', '/connections', '/money', '/settings', '/start', '/more']) await look(`/admin${page}`);
+  assert.ok(seen.length >= 20, `only ${seen.length} pages opened: ${seen.join(' ')}`);
+});
