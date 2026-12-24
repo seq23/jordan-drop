@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { makeShop, withFetch } from './harness.js';
 import { createPending, markPaid, getOrder } from '../src/lib/orders.js';
-import { readSecret } from '../src/lib/core.js';
+import { readSecret } from '../src/lib/security.js';
 
 const ADDRESS = { line1: '1 A St', city: 'Austin', state: 'TX', postal_code: '78701', country: 'US' };
 const ok = async () => ({ body: {} });
