@@ -21,6 +21,8 @@ test('while the shop is hidden from search, publishing tells no search engine an
   const shop = makeShop();
   assert.equal((await publish(shop)).length, 0);
   assert.equal(shop.rows("SELECT v FROM settings WHERE k='indexnow_key'").length, 0);
+  // Even a shop that once showed in search, and so holds a key, serves no key file while hidden.
+  await shop.env.DB.prepare("INSERT INTO settings (k, v) VALUES ('indexnow_key', ?1)").bind('a'.repeat(32)).run();
   assert.equal((await shop.req(`/${'a'.repeat(32)}.txt`, { anon: true })).status, 404);
 });
 

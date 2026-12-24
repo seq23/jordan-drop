@@ -35,6 +35,19 @@
       ]
     },
     {
+      "id": "join-new-box-texts",
+      "site": "shop",
+      "who": "A shopper on her phone who liked the boxes, was not ready to buy and wants a text when a new one drops",
+      "must": true,
+      "steps": [
+        { "go": "/" },
+        { "tap": "Text me when a new box drops" },
+        { "see": "Reply STOP to stop." },
+        { "fill": { "First name": "TEST", "Phone number": "512 555 0100" } },
+        { "stop_before": "Text me" }
+      ]
+    },
+    {
       "id": "jordan-first-open",
       "site": "shop",
       "who": "Jordan opening her back room on her phone for the first time",
@@ -73,7 +86,11 @@
         { "see": "Test order. No real money" },
         { "see": "Send it to your supplier" },
         { "go": "/admin/money" },
-        { "see": "$64.95" }
+        { "see": "$64.95" },
+        { "go": "/admin/tiktok" },
+        { "see": "Sell on TikTok Shop" },
+        { "go": "/admin/drop" },
+        { "see": "This app never sends texts." }
       ]
     }
   ]
