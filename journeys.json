@@ -49,7 +49,7 @@
     {
       "id": "jordan-sets-up",
       "site": "shop",
-      "who": "Jordan on her phone at night, making her passcode and starting to connect Stripe with a wrong key first. Keep this journey last: it makes the passcode, and the walk above needs none. It uses the made-up local start code, so it cannot pass on the live shop.",
+      "who": "Jordan on her phone at night, making her passcode, finding her account list, locking the shop and opening it again. A wrong key answers an error page, so test/admin_posts.test.js covers it, not this walk. Keep this journey last: it makes the passcode, and the walk above needs none. It uses the made-up local start code, so it cannot pass on the live shop.",
       "must": true,
       "steps": [
         { "go": "/admin" },
@@ -57,9 +57,6 @@
         { "tap": "Make my passcode" },
         { "see": "Do these in order" },
         { "see": "Stripe: get paid" },
-        { "fill": { "Secret key (starts with sk_)": "not-a-stripe-key" } },
-        { "tap": "Save and test" },
-        { "see": "That does not look like a Stripe secret key" },
         { "go": "/admin" },
         { "see": "Today's 3 things" },
         { "tap": "Set up your shop" },
