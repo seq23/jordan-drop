@@ -1,5 +1,5 @@
 {
-  "sites": { "shop": "https://jordan-drop.workers.dev" },
+  "sites": { "shop": "https://jordan-drop.seq-taylor.workers.dev" },
   "buy_paths": ["/bag"],
   "allow_errors": [
     {
