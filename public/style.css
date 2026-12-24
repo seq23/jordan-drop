@@ -52,7 +52,7 @@ ul.clean{list-style:none;padding:0;margin:0}ul.inside li{padding:9px 0;border-bo
 .line select{width:84px}
 .totals div{display:flex;justify-content:space-between;padding:4px 0}
 /* admin */
-.tabs{position:fixed;bottom:0;left:0;right:0;display:grid;grid-template-columns:repeat(5,1fr);background:var(--card);border-top:1px solid var(--line);padding:4px 2px calc(4px + env(safe-area-inset-bottom));z-index:5}
+.tabs{position:fixed;bottom:0;left:0;right:0;display:grid;grid-template-columns:repeat(5,auto);background:var(--card);border-top:1px solid var(--line);padding:4px 2px calc(4px + env(safe-area-inset-bottom));z-index:5}
 .tabs a{min-height:52px;display:flex;align-items:center;justify-content:center;text-decoration:none;font-size:.82rem;font-weight:700;color:var(--soft);border-radius:14px}
 .tabs a[aria-current]{background:var(--blushbg);color:var(--ink)}
 .tabs .side{display:none}
