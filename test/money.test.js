@@ -16,10 +16,10 @@ const stripeOk = async (method, url) => {
   return { status: 404, body: { error: { message: 'not mocked' } } };
 };
 
-async function startOrder(shop, body = {}) {
+async function startOrder(shop, body = {}, extra = '') {
   const id = addProduct(shop);
   const res = await withFetch(stripeOk, async (calls) => {
-    const r = await shop.req('/checkout', { form: body, headers: { cookie: `bag=${id}:2` } });
+    const r = await shop.req('/checkout', { form: body, headers: { cookie: `bag=${id}:2${extra}` } });
     return { r, calls };
   });
   return { ...res, id };
@@ -52,7 +52,7 @@ const total = (shop) => order(shop).total_cents;
 
 test('checkout charges the price in the shop, never a price the buyer sends', async () => {
   const shop = makeShop({ STRIPE_SECRET_KEY: 'sk_test_x' });
-  const { r, calls } = await startOrder(shop, { price_cents: '1', total_cents: '1', price: '0.01' });
+  const { r, calls } = await startOrder(shop, { price_cents: '1', total_cents: '1', price: '0.01' }, ':1');
   assert.equal(r.location, 'https://checkout.stripe.test/pay');
   assert.equal(calls[0].params.get('line_items[0][price_data][unit_amount]'), '4200');
   assert.equal(calls[0].params.get('line_items[0][quantity]'), '2');

@@ -58,7 +58,6 @@ export async function delayOrder(env, order, revisedBy, at = now()) {
 
 export async function delayReply(env, order, reply) {
   if (!SHIPPABLE.includes(order.status) || !order.delay_notice_at || !['keep', 'cancel'].includes(reply)) return false;
-  if (order.delay_reply === 'cancel') return false;
   if (reply === 'keep' && mustCancel(order)) return false;
   await run(env, 'UPDATE orders SET delay_reply=?2, updated_at=?3 WHERE id=?1', order.id, reply, now());
   return true;
