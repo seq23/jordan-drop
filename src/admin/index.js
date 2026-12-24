@@ -9,6 +9,8 @@ import { view, go, modeOf, counted, dayKey, needsHer, setupSteps, weekAgo } from
 import { shopRoutes } from './shop.js';
 import { talkRoutes } from './talk.js';
 import { setupRoutes } from './setup.js';
+import { tiktokRoutes } from './tiktok.js';
+import { dropRoutes } from './drop.js';
 
 const MIN_PASSCODE = 6;
 
@@ -125,14 +127,14 @@ ${todos.slice(0, 3).map(([href, text]) => html`<a class="card todo" href="${href
 <p><a href="/">See my shop</a></p>` });
 }
 
-export async function admin(req, env, url) {
+export async function admin(req, env, url, exec) {
   const path = url.pathname.replace(/\/+$/, '') || '/admin';
   const settings = await loadSettings(env);
   const session = await getSession(env, req);
   if (!session) return door(req, env, path, settings);
   if (['/admin/login', '/admin/setup'].includes(path)) return redirect('/admin');
 
-  const ctx = { req, env, url, path, session, settings, origin: url.origin, mode: await modeOf(env), seg: path.split('/').slice(2), form: null };
+  const ctx = { req, env, url, path, session, settings, origin: url.origin, mode: await modeOf(env), seg: path.split('/').slice(2), form: null, exec };
   if (req.method === 'POST') {
     if (!sameOrigin(req)) return new Response('Refused', { status: 403 });
     ctx.form = await req.formData();
@@ -141,7 +143,7 @@ export async function admin(req, env, url) {
   }
   if (path === '/admin') return home(ctx);
 
-  for (const routes of [shopRoutes, talkRoutes, setupRoutes]) {
+  for (const routes of [shopRoutes, talkRoutes, setupRoutes, tiktokRoutes, dropRoutes]) {
     const res = await routes(ctx);
     if (res) return res;
   }

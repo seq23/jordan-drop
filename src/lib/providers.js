@@ -119,7 +119,7 @@ export const STEPS = [
     how: ['Make a free CJ account.', 'In the left menu, press "Apps", then "Install App". Under "Others", add "API".', 'Open the CJ key page. Press "Add API".', 'Give it any name. For "Type" pick "API Key". Press "Confirm".', 'Press the copy icon next to the key. Paste it below.'],
     see: 'A list with one row that says "API Key" and "Activated". The key is hidden, so use the copy icon.',
     fields: [{ name: 'cj_key', label: 'CJ key', kind: 'secret', pattern: /^[^\s<>"]{10,300}$/, wrong: 'That does not look like a CJ key. Copy it with the copy icon.' }],
-    note: NOT_USED_YET,
+    note: 'For now your shop only sends CJ a TEST order, from a practice order. It never places a real one.',
     async test(env, v) {
       const r = await ask('https://developers.cjdropshipping.com/api2.0/v1/authentication/getAccessToken', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ apiKey: v.cj_key }) });
       return r.status === 200 && r.data?.result === true && r.data?.data?.accessToken ? yes('CJ works.') : refused('CJ', r.status);

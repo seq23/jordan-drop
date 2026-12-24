@@ -5,6 +5,8 @@ import { stripeKey, webhookSecret, verifyWebhook, keyMode, stripeCall, sessionBo
 import { createPending, markPaid, getOrder, delayReply, refundOrder, autoRefund } from './lib/orders.js';
 import { canReview, reviewsFor, reviewedProducts, submitReview } from './lib/reviews.js';
 import { seedSamples } from './lib/sample.js';
+import { joinDrop, stopDrop } from './lib/drop.js';
+import { searchOn, indexNowKey } from './lib/indexnow.js';
 import { fill, context } from './lib/templates.js';
 import { sendEmail } from './lib/email.js';
 import * as shop from './pages/shop.js';
@@ -105,6 +107,11 @@ async function storefront(req, env, url, ctx) {
     return new Response(`User-agent: *\nDisallow: /admin\nDisallow: /bag\nDisallow: /order\nDisallow: /review\nDisallow: /thanks\nSitemap: ${origin}/sitemap.xml\n`, { headers: { 'content-type': 'text/plain' } });
   }
 
+  if (searchOn(env) && /^\/[a-f0-9]{32}\.txt$/.test(path)) {
+    const key = await indexNowKey(env);
+    return path === `/${key}.txt` ? new Response(key, { headers: { 'content-type': 'text/plain; charset=utf-8' } }) : new Response('Not found', { status: 404 });
+  }
+
   if (path.startsWith('/img/')) {
     const key = path.slice(5);
     if (!/^[a-z0-9][a-z0-9._-]*$/i.test(key)) return new Response('Not found', { status: 404 });
@@ -123,7 +130,7 @@ async function storefront(req, env, url, ctx) {
   const missing = (title, text) => shop.notFound({ settings, mode, title, text });
 
   if (path === '/sitemap.xml') {
-    const urls = ['/', ...(await liveProducts(env)).map((p) => `/p/${p.slug}`), '/links', ...LEGAL_PATHS.map((p) => `/${p}`)];
+    const urls = ['/', '/drop', ...(await liveProducts(env)).map((p) => `/p/${p.slug}`), '/links', ...LEGAL_PATHS.map((p) => `/${p}`)];
     return new Response(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.map((u) => `<url><loc>${origin}${u}</loc></url>`).join('')}</urlset>`, { headers: { 'content-type': 'application/xml' } });
   }
 
@@ -142,6 +149,7 @@ async function storefront(req, env, url, ctx) {
       if (!p || (p.status !== 'live' && !preview)) return missing('That item is gone', 'It may have sold out.');
       return shop.product({ ...base, p, reviews: await reviewsFor(env, p.id, { includeTest: mode !== 'live' }), preview: p.status !== 'live' });
     }
+    if (path === '/drop') return shop.drop({ ...base });
     if (path === '/links') return shop.links({ ...base, products: await liveProducts(env) });
     if (LEGAL_PATHS.includes(path.slice(1))) return legal({ ...base, name: path.slice(1) });
     if (path === '/bag') {
@@ -199,6 +207,16 @@ async function storefront(req, env, url, ctx) {
       else items.splice(at, 1);
     }
     return redirect('/bag', [writeBag(items)]);
+  }
+
+  if (path === '/drop' || path === '/drop/stop') {
+    if (!(await allow(env, `drop:${clientIp(req)}`, 5, 60 * 60 * 1000))) return shop.drop({ ...base, error: 'Too many tries. Wait an hour, then try again.', status: 429 });
+    const leaving = path === '/drop/stop';
+    const phone = clip(form.get('phone'), 30);
+    const r = leaving ? await stopDrop(env, phone)
+      : await joinDrop(env, { name: form.get('name'), phone, agreed: form.get('agree') === '1', store: settings.store_name });
+    if (!r.ok) return shop.drop({ ...base, error: r.error, status: 400 });
+    return shop.drop({ ...base, note: leaving ? 'Done. That number will not get texts from us.' : 'You are on the list. If you asked us to stop before, write to us to come back.' });
   }
 
   if (path === '/checkout') {

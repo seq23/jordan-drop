@@ -47,7 +47,9 @@ export function makeShop(extra = {}) {
       method = 'POST';
       send = form instanceof FormData ? form : new URLSearchParams(form);
     }
-    const res = await worker.fetch(new Request('https://shop.test' + path, { method, headers: h, body: send, redirect: 'manual' }), env, { waitUntil() {} });
+    const waits = [];
+    const res = await worker.fetch(new Request('https://shop.test' + path, { method, headers: h, body: send, redirect: 'manual' }), env, { waitUntil: (p) => waits.push(p) });
+    await Promise.all(waits.splice(0));
     const set = res.headers.get('set-cookie');
     if (!anon && set) jar.cookie = set.split(';')[0];
     const text = await res.text();
