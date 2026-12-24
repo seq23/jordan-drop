@@ -45,6 +45,32 @@
         { "fill": { "Start code": "not-the-code", "Your new passcode": "blush-123", "Type it again": "blush-123" } },
         { "stop_before": "Make my passcode" }
       ]
+    },
+    {
+      "id": "jordan-sets-up",
+      "site": "shop",
+      "who": "Jordan on her phone at night, making her passcode and starting to connect Stripe with a wrong key first. Keep this journey last: it makes the passcode, and the walk above needs none. It uses the made-up local start code, so it cannot pass on the live shop.",
+      "must": true,
+      "steps": [
+        { "go": "/admin" },
+        { "fill": { "Start code": "start-code", "Your new passcode": "blush-123", "Type it again": "blush-123" } },
+        { "tap": "Make my passcode" },
+        { "see": "Do these in order" },
+        { "see": "Stripe: get paid" },
+        { "fill": { "Secret key (starts with sk_)": "not-a-stripe-key" } },
+        { "tap": "Save and test" },
+        { "see": "That does not look like a Stripe secret key" },
+        { "go": "/admin" },
+        { "see": "Today's 3 things" },
+        { "tap": "Set up your shop" },
+        { "see": "Your accounts" },
+        { "tap": "More" },
+        { "tap": "Lock my shop" },
+        { "see": "Hi again" },
+        { "fill": { "Your passcode": "blush-123" } },
+        { "tap": "Open my shop" },
+        { "see": "Today's 3 things" }
+      ]
     }
   ]
 }
