@@ -142,7 +142,8 @@ test('orders: sent, shipped, delivered and late each move the order', async () =
   const id = await paidOrder(shop);
   const at = `/admin/orders/${id}`;
   moved(await shop.post(`${at}/sent`, { ref: 'CJ-1' }), at);
-  assert.ok((await getOrder(shop.env, id)).sent_at);
+  const sent = await getOrder(shop.env, id);
+  assert.deepEqual([sent.status, sent.supplier_ref], ['sent', 'CJ-1']);
   const late = new Date(Date.now() + 10 * 86400000).toISOString().slice(0, 10);
   says(await shop.post(`${at}/delay`, { date: late }), 'Saved.');
   assert.ok((await getOrder(shop.env, id)).revised_by);
