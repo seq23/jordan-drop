@@ -17,12 +17,13 @@ async function shopIn(extra = {}) {
 async function paidOrder(shop, n = 1) {
   const lines = [{ id: 1, qty: 1, name: 'Night Kit', slug: 'night-kit', price_cents: 4200, cost_cents: 1500, ship_days_min: 2, ship_days_max: 5 }];
   const made = await createPending(shop.env, { lines, subtotal: 4200, shipping: 0, total: 4200 }, { friend: false, test: true });
+  shop.env.DB.raw.prepare('UPDATE orders SET stripe_session_id = ? WHERE id = ?').run(`cs_admin_${n}`, made.id);
   await markPaid(shop.env, { id: `cs_admin_${n}`, payment_status: 'paid', metadata: { order_id: String(made.id) }, amount_total: 4200, payment_intent: `pi_admin_${n}`, customer_details: { email: 'buyer@example.com', name: 'TEST Buyer', address: ADDRESS } }, Date.now());
   return made.id;
 }
 
 const one = (shop, sql, ...args) => shop.rows(sql, ...args)[0];
-const setting = (shop, key) => one(shop, 'SELECT value FROM settings WHERE key=?', key)?.value;
+const setting = (shop, key) => one(shop, 'SELECT v FROM settings WHERE k=?', key)?.v;
 const moved = (res, to) => { assert.equal(res.status, 303, res.text.slice(0, 300)); assert.ok(res.location.startsWith(to), `${res.location} is not ${to}`); };
 const says = (res, words) => assert.ok(res.text.includes(words), `page does not say "${words}"`);
 
@@ -47,7 +48,7 @@ test('settings: details save, bad prices save nothing', async () => {
 
 test('passcode: a wrong old one changes nothing, the right one does', async () => {
   const shop = await shopIn();
-  const hash = () => JSON.stringify(shop.rows("SELECT * FROM settings WHERE key LIKE 'passcode%' ORDER BY key"));
+  const hash = () => JSON.stringify(shop.rows("SELECT * FROM settings WHERE k LIKE 'passcode%' ORDER BY k"));
   const before = hash();
   await shop.post('/admin/settings/passcode', { old: 'wrong-one', new: 'satin-456', again: 'satin-456' });
   assert.equal(hash(), before);
@@ -100,11 +101,11 @@ test('connections: each key is saved only when it looks right, tested live, and 
 test('find ideas: the helper failing says so; a working one saves picks she can add or pass', async () => {
   const shop = await shopIn();
   says(await shop.post('/admin/research/find', { topic: 'clips' }), 'No new ideas this time');
-  assert.equal(shop.rows('SELECT * FROM research_picks').length, 0);
+  assert.equal(shop.rows("SELECT * FROM research_picks WHERE source <> 'starter'").length, 0);
   const idea = (name) => ({ name, search_term: name, cost_usd: 8, price_usd: 29, us_ship_days: 5, saturation: 'low', compliance: 'ok', why: 'Easy.' });
   shop.env.AI = { async run() { return { response: { ideas: [idea('Clip set'), idea('Mirror')] } }; } };
   says(await shop.post('/admin/research/find', { topic: 'clips' }), '2 new ideas');
-  const [a, b] = shop.rows('SELECT id FROM research_picks ORDER BY id');
+  const [a, b] = ['Clip set', 'Mirror'].map((name) => one(shop, 'SELECT id FROM research_picks WHERE name=?', name));
   moved(await shop.post('/admin/research/pass', { id: String(a.id) }), '/admin/research');
   assert.equal(one(shop, 'SELECT state FROM research_picks WHERE id=?', a.id).state, 'passed');
   const added = await shop.post('/admin/research/add', { id: String(b.id) });
