@@ -1,0 +1,41 @@
+// Every screen she can open draws, and none of them open without her passcode.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { makeShop } from './harness.js';
+import { LEGAL_PATHS } from '../src/pages/legal.js';
+
+const ADMIN = ['/admin', '/admin/research', '/admin/products', '/admin/orders', '/admin/messages',
+  '/admin/friends', '/admin/reviews', '/admin/suppliers', '/admin/connections', '/admin/money', '/admin/settings', '/admin/start', '/admin/more'];
+const SHOP = ['/', '/p/outside-box', '/bag', '/links', ...LEGAL_PATHS.map((p) => '/' + p)];
+
+test('every shop page draws', async () => {
+  const shop = makeShop();
+  const bad = [];
+  for (const path of SHOP) {
+    const res = await shop.req(path);
+    if (res.status !== 200 || !res.text.includes('<main')) bad.push(`${path} ${res.status}`);
+  }
+  assert.deepEqual(bad, []);
+});
+
+test('every admin page draws when she is signed in', async () => {
+  const shop = makeShop();
+  await shop.signIn();
+  assert.ok(shop.jar.csrf, 'signed in');
+  const bad = [];
+  for (const path of ADMIN) {
+    const res = await shop.req(path);
+    if (res.status !== 200 || !res.text.includes('<h1') || res.text.includes('[object ')) bad.push(`${path} ${res.status}`);
+  }
+  assert.deepEqual(bad, []);
+});
+
+test('a stranger sees no admin page', async () => {
+  const shop = makeShop();
+  await shop.signIn();
+  for (const path of ADMIN) {
+    const res = await shop.req(path, { anon: true });
+    assert.equal(res.status, 303, path);
+    assert.match(res.location, /^\/admin\/(login|setup)$/, path);
+  }
+});

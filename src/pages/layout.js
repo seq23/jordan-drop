@@ -30,7 +30,7 @@ ${mode === 'test' ? html`<div class="testbar">TEST mode. No real money moves.</d
 export const TABS = [['/admin', 'Home'], ['/admin/research', 'Research'], ['/admin/products', 'Products'], ['/admin/orders', 'Orders'], ['/admin/messages', 'Messages']];
 export const MORE = [
   ['/admin/friends', 'Friends', 'Text your friends your link'], ['/admin/reviews', 'Reviews', 'What buyers said'],
-  ['/admin/suppliers', 'Suppliers', 'Where to buy stock'], ['/admin/connections', 'Connections', 'Claude, Stripe, CJ and email'],
+  ['/admin/suppliers', 'Suppliers', 'Where to buy stock'], ['/admin/connections', 'Connections', 'Claude, Stripe and email'],
   ['/admin/money', 'Money', 'Sales, costs and profit'], ['/admin/settings', 'Settings', 'Your details, photo, passcode'],
   ['/admin/start', 'Start here', 'Your setup list'],
 ];
