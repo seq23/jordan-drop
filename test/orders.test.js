@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import worker from '../src/index.js';
-import { createPending, markPaid, getOrder, delayOrder, delayReply, autoRefund, mustCancel, cancelBy } from '../src/lib/orders.js';
+import { createPending, markPaid, getOrder, delayOrder, delayReply, autoRefund, mustCancel, cancelBy, missedNewDate, REFUNDS_PER_RUN } from '../src/lib/orders.js';
 import { makeShop, withFetch } from './harness.js';
 
 const DAY = 86400000;
@@ -164,4 +164,47 @@ test('the order page only changes with the secret link', async () => {
   const r = await shop.req(`/order/${o.id}`, { form: { t: 'guess', reply: 'cancel' }, anon: true });
   assert.equal(r.status, 404);
   assert.equal((await get(shop, o)).delay_reply, '');
+});
+
+test('a new date that has passed is flagged, offers the buyer a cancel, and cannot be moved again', async () => {
+  const shop = shopWithKey();
+  const o = await paid(shop);
+  const by = o.promised_by + 3 * DAY;
+  assert.equal((await delay(shop, o, by, o.promised_by - DAY)).ok, true);
+  const after = await get(shop, o);
+  assert.equal(missedNewDate(after, by - 1), false);
+  assert.equal(missedNewDate(after, by), true);
+  const again = await delayOrder(shop.env, after, by + 10 * DAY, by + DAY);
+  assert.equal(again.ok, false);
+  assert.match(again.error, /send her money back/);
+  assert.equal((await get(shop, o)).revised_by, by);
+});
+
+test('the pages say the new date passed, not that it is only late', async () => {
+  const shop = shopWithKey();
+  await shop.signIn();
+  const o = await paid(shop);
+  shop.env.DB.prepare('UPDATE orders SET promised_by = ?, revised_by = ?, delay_count = 1, delay_notice_at = ? WHERE id = ?')
+    .bind(Date.now() - 5 * DAY, Date.now() - DAY, Date.now() - 6 * DAY, o.id).run();
+  const hers = (await shop.req(`/admin/orders/${o.id}`)).text;
+  assert.match(hers, /new date passed and this has not shipped/);
+  assert.doesNotMatch(hers, /This is late\. Tell her today|It will be late/);
+  assert.match((await shop.req('/admin')).text, /missed the new date/);
+  const buyer = (await shop.req(`/order/${o.id}?t=${o.token}`)).text;
+  assert.match(buyer, /That date has passed/);
+  assert.match(buyer, /Cancel and refund/);
+});
+
+test('one hourly run refunds a few and leaves the rest for the next run', async () => {
+  const shop = shopWithKey();
+  const at = Date.now();
+  for (let i = 0; i < 7; i++) {
+    const o = await paid(shop, i + 1);
+    shop.env.DB.prepare("UPDATE orders SET delay_notice_at = ?, delay_reply = 'cancel' WHERE id = ?").bind(at - DAY, o.id).run();
+  }
+  const sweep = () => withFetch(refunded, () => autoRefund(shop.env, at));
+  const first = await sweep();
+  const second = await sweep();
+  assert.equal(first.length, REFUNDS_PER_RUN);
+  assert.equal(second.length, 7 - REFUNDS_PER_RUN);
 });

@@ -44,9 +44,13 @@ export const isLate = (o, at = now()) => SHIPPABLE.includes(o.status) && !!dueBy
 export const cancelBy = (o) => o.delay_deadline || o.promised_by;
 export const mustCancel = (o, at = now()) => SHIPPABLE.includes(o.status) && (o.delay_reply === 'cancel' || (!!o.delay_needs_consent && o.delay_reply !== 'keep' && at >= cancelBy(o)));
 
+// She already told the buyer a new date and that day is over. The law now wants the money back unless it shipped.
+export const missedNewDate = (o, at = now()) => SHIPPABLE.includes(o.status) && o.delay_count >= 1 && !!o.revised_by && at >= o.revised_by;
+
 export async function delayOrder(env, order, revisedBy, at = now()) {
   if (!SHIPPABLE.includes(order.status)) return { ok: false, error: 'Only a paid order that has not shipped can be delayed.' };
   if (mustCancel(order, at)) return { ok: false, error: 'This order has to be refunded now. A new date cannot change that.' };
+  if (missedNewDate(order, at)) return { ok: false, error: 'The new date already passed. If it shipped, tap that. If not, send her money back.' };
   if (!(revisedBy > dueBy(order)) || !(revisedBy > at)) return { ok: false, error: 'Pick a new date after the date the buyer already has.' };
   const needs = revisedBy - order.promised_by > 30 * DAY || order.delay_count >= 1;
   // An older note still waiting for her yes keeps its earlier date: a new note must not buy more time.
@@ -74,10 +78,12 @@ export async function refundOrder(env, order) {
 }
 
 // Run on a timer. An order the buyer canceled, or never said yes to, is refunded without anyone tapping.
+export const REFUNDS_PER_RUN = 5;
 export async function autoRefund(env, at = now()) {
   const open = await all(env, "SELECT * FROM orders WHERE paid_at IS NOT NULL AND status IN ('new','sent') AND delay_notice_at IS NOT NULL LIMIT 200");
   const done = [];
-  for (const order of open.filter((o) => mustCancel(o, at))) done.push({ order, ...(await refundOrder(env, order)) });
+  // A few each run: the free plan caps the calls one run may make, and the next hour takes the rest.
+  for (const order of open.filter((o) => mustCancel(o, at)).slice(0, REFUNDS_PER_RUN)) done.push({ order, ...(await refundOrder(env, order)) });
   return done;
 }
 

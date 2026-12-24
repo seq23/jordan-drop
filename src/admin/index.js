@@ -3,7 +3,7 @@ import { html, page, redirect, settings as loadSettings, getSetting, setSetting,
 import { hasPasscode, setPasscode, checkPasscode, allow, clientIp, startSession, getSession, endSession, sameOrigin, safeEqual } from '../lib/security.js';
 import { doorPage, hidden } from '../pages/layout.js';
 import { usd, profit } from '../lib/money.js';
-import { paidOrders } from '../lib/orders.js';
+import { paidOrders, missedNewDate } from '../lib/orders.js';
 import { view, go, modeOf, counted, dayKey, needsHer, setupSteps, weekAgo } from './common.js';
 import { shopRoutes } from './shop.js';
 import { talkRoutes } from './talk.js';
@@ -89,7 +89,7 @@ async function home(ctx) {
   const steps = await setupSteps(ctx);
   const left = steps.filter((s) => !s.done && !s.optional);
   const todos = [];
-  for (const o of problems.slice(0, 2)) todos.push([`/admin/orders/${o.id}`, o.delay_reply === 'cancel' ? `Order #${o.id}: she wants her money back` : `Order #${o.id} is late. Tell her today`]);
+  for (const o of problems.slice(0, 2)) todos.push([`/admin/orders/${o.id}`, o.delay_reply === 'cancel' ? `Order #${o.id}: she wants her money back` : missedNewDate(o, at) ? `Order #${o.id} missed the new date. Ship it or refund it` : `Order #${o.id} is late. Tell her today`]);
   for (const o of toShip.filter((o) => !needsHer(o, at))) todos.push([`/admin/orders/${o.id}`, `Send order #${o.id} to your supplier`]);
   for (const s of left) todos.push([`/admin/start#${s.id}`, s.title]);
   todos.push(['/admin/research', 'Look for a new product'], ['/admin/friends', 'Text a friend your link'], ['/admin/products', 'Check your prices']);

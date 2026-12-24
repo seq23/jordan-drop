@@ -144,3 +144,61 @@ test('the thank-you page believes Stripe, not the link', async () => {
   await withFetch(async () => ({ status: 500, body: {} }), () => shop.req('/thanks?session_id=cs_test_1', { anon: true }));
   assert.equal(order(shop).paid_at, null);
 });
+
+test('a signed webhook with a broken or empty body is refused, not a crash', async () => {
+  const shop = await paidShop();
+  for (const body of ['{not json', 'null', '{"type":"checkout.session.completed"}']) {
+    const r = await hook(shop, body, sign(body));
+    assert.equal(r.status, 400, body);
+  }
+  assert.equal(order(shop).status, 'pending');
+});
+
+const healthStripe = async (method, url) => {
+  if (method === 'GET' && url.pathname === '/v1/balance') return { body: { object: 'balance' } };
+  return stripeOk(method, url);
+};
+
+test('a stranger asking about checkout opens nothing in Stripe', async () => {
+  const shop = makeShop({ STRIPE_SECRET_KEY: 'sk_test_x', HEALTH_KEY: 'health-secret' });
+  addProduct(shop);
+  for (const headers of [{}, { 'x-health-key': 'wrong' }]) {
+    await withFetch(healthStripe, async (calls) => {
+      const r = await shop.req('/api/health/checkout', { headers, anon: true });
+      assert.equal(r.status, 200);
+      assert.deepEqual(calls.filter((c) => c.method !== 'GET'), []);
+      assert.equal(JSON.parse(r.text).products, undefined);
+    });
+  }
+});
+
+test('with no HEALTH_KEY set, an empty header opens nothing either', async () => {
+  const shop = makeShop({ STRIPE_SECRET_KEY: 'sk_test_x' });
+  addProduct(shop);
+  await withFetch(healthStripe, async (calls) => {
+    await shop.req('/api/health/checkout', { headers: { 'x-health-key': '' }, anon: true });
+    assert.deepEqual(calls.filter((c) => c.method !== 'GET'), []);
+  });
+});
+
+test('the deploy check with the key opens a real checkout for each product on sale', async () => {
+  const shop = makeShop({ STRIPE_SECRET_KEY: 'sk_test_x', HEALTH_KEY: 'health-secret' });
+  addProduct(shop);
+  await withFetch(healthStripe, async (calls) => {
+    const r = await shop.req('/api/health/checkout', { headers: { 'x-health-key': 'health-secret' }, anon: true });
+    assert.equal(r.status, 200);
+    assert.equal(calls.filter((c) => c.method === 'POST').length, 1);
+    assert.equal(JSON.parse(r.text).products.length, 1);
+  });
+});
+
+test('checkout health says not ok when Stripe refuses the key or nothing is set up', async () => {
+  const refused = makeShop({ STRIPE_SECRET_KEY: 'sk_test_x' });
+  addProduct(refused);
+  await withFetch(async () => ({ status: 401, body: { error: { message: 'bad key' } } }), async () => {
+    assert.equal((await refused.req('/api/health/checkout', { anon: true })).status, 503);
+  });
+  const none = makeShop();
+  addProduct(none);
+  assert.equal((await none.req('/api/health/checkout', { anon: true })).status, 503);
+});

@@ -38,22 +38,34 @@ async function onPaid(env, order, origin) {
   await sendEmail(env, { to: order.email, subject: mail.subject, body: mail.body, orderId: order.id, kind: 'order-confirmed' });
 }
 
-async function checkoutHealth(env, origin) {
-  const cached = JSON.parse((await getSetting(env, 'checkout_health')) || 'null');
+// Anyone may ask whether checkout is up. That only reads the Stripe key and opens nothing.
+async function checkoutUp(env) {
+  let cached = null;
+  try { cached = JSON.parse((await getSetting(env, 'checkout_health')) || 'null'); } catch { /* read it again */ }
   if (cached && now() - cached.at < 10 * 60000) return cached;
-  const result = { at: now(), ok: false, mode: 'none', products: [] };
+  const result = { at: now(), ok: false, mode: 'none', onSale: (await liveProducts(env)).filter((x) => x.in_stock).length };
   const key = await stripeKey(env);
   if (key) {
     result.mode = keyMode(key);
-    const settings = await loadSettings(env);
-    for (const p of (await liveProducts(env)).filter((x) => x.in_stock)) {
-      const priced = priceBag([{ id: p.id, qty: 1 }], [p], settings);
-      const r = await stripeCall(env, 'POST', '/checkout/sessions', sessionBody({ ...priced, origin, orderId: `health-${p.id}`, token: 'health', store: settings.store_name }), { key });
-      result.products.push({ slug: p.slug, ok: Boolean(r.ok && r.data?.url) });
-    }
-    result.ok = result.products.length > 0 && result.products.every((p) => p.ok);
+    result.ok = result.onSale > 0 && (await stripeCall(env, 'GET', '/balance', null, { key })).ok;
   }
   await setSetting(env, 'checkout_health', JSON.stringify(result));
+  return result;
+}
+
+// Opening a real checkout for every product makes things in Stripe, so only the holder of HEALTH_KEY may ask.
+async function openEveryCheckout(env, origin) {
+  const result = { at: now(), ok: false, mode: 'none', products: [] };
+  const key = await stripeKey(env);
+  if (!key) return result;
+  result.mode = keyMode(key);
+  const settings = await loadSettings(env);
+  for (const p of (await liveProducts(env)).filter((x) => x.in_stock)) {
+    const priced = priceBag([{ id: p.id, qty: 1 }], [p], settings);
+    const r = await stripeCall(env, 'POST', '/checkout/sessions', sessionBody({ ...priced, origin, orderId: `health-${p.id}`, token: 'health', store: settings.store_name }), { key });
+    result.products.push({ slug: p.slug, ok: Boolean(r.ok && r.data?.url) });
+  }
+  result.ok = result.products.length > 0 && result.products.every((p) => p.ok);
   return result;
 }
 
@@ -67,7 +79,9 @@ async function storefront(req, env, url, ctx) {
     if (!secret) return json({ error: 'webhook not set up' }, 503);
     const body = await req.text();
     if (!(await verifyWebhook(body, req.headers.get('stripe-signature'), secret, now()))) return json({ error: 'bad signature' }, 400);
-    const event = JSON.parse(body);
+    let event = null;
+    try { event = JSON.parse(body); } catch { /* refused below */ }
+    if (!event?.data?.object) return json({ error: 'bad body' }, 400);
     if (['checkout.session.completed', 'checkout.session.async_payment_succeeded'].includes(event.type)) {
       const r = await markPaid(env, event.data.object);
       if (r.result === 'paid') await onPaid(env, r.order, origin);
@@ -76,7 +90,9 @@ async function storefront(req, env, url, ctx) {
   }
 
   if (path === '/api/health/checkout') {
-    const h = await checkoutHealth(env, origin);
+    const sent = req.headers.get('x-health-key') || '';
+    const full = !!env.HEALTH_KEY && safeEqual(sent, env.HEALTH_KEY);
+    const h = full ? await openEveryCheckout(env, origin) : await checkoutUp(env);
     return json(h, h.ok ? 200 : 503);
   }
 

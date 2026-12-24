@@ -2,7 +2,7 @@
 import { html, raw, all, one, run, now, DAY, fmtDate, slugify, clip } from '../lib/core.js';
 import { hidden } from '../pages/layout.js';
 import { usd, parseCents, marginPct, cardFee, profit } from '../lib/money.js';
-import { dueBy, cancelBy, isLate, mustCancel, delayOrder, delayReply, refundOrder, advance, getOrder, paidOrders, SHIPPABLE } from '../lib/orders.js';
+import { dueBy, cancelBy, isLate, mustCancel, missedNewDate, delayOrder, delayReply, refundOrder, advance, getOrder, paidOrders, SHIPPABLE } from '../lib/orders.js';
 import { score, SLOW_DAYS, STARTERS, findIdeas, writePage } from '../lib/research.js';
 import { allow, randomHex } from '../lib/security.js';
 import { sendEmail } from '../lib/email.js';
@@ -230,6 +230,7 @@ async function orderPage(ctx, o, { note = '', bad = false, open = '' } = {}) {
   const at = now();
   const lines = itemLines(o);
   const late = ['new', 'sent'].includes(o.status) && isLate(o, at);
+  const missed = missedNewDate(o, at);
   const c = context({ settings, origin, order: o });
   const supplierOrder = `Please ship this order.\n\n${lines.map((l) => `${l.qty} x ${l.name}`).join('\n')}\n\nShip to:\n${shipBlock(o)}\n\nNo prices or invoices in the box, please.`;
   const links = await all(env, `SELECT DISTINCT name, supplier, supplier_url FROM products WHERE id IN (${lines.map((l) => Number(l.id) || 0).join(',') || 0}) AND supplier_url <> ''`);
@@ -243,10 +244,11 @@ async function orderPage(ctx, o, { note = '', bad = false, open = '' } = {}) {
 <p><a href="/admin/orders">All orders</a></p>
 <h1>Order #${o.id}</h1>
 <p><span class="pill pink">${STATUS_WORDS[o.status]}</span>${o.test ? html` <span class="pill">Test order. No real money</span>` : ''}${o.friend ? html` <span class="pill">Friend</span>` : ''}</p>
-${mustCancel(o, at) ? html`<p class="flash bad">The wait is over and she did not say yes. The app sends her money back within the hour. If it cannot, send it yourself below.</p>` : ''}
+${mustCancel(o, at) ? html`<p class="flash bad">The wait is over. The app sends her money back within the hour. If it cannot, send it yourself below.</p>` : ''}
 ${o.delay_reply === 'cancel' && o.status !== 'refunded' ? html`<p class="flash bad">She chose to cancel. Send her money back.</p>` : ''}
 ${SHIPPABLE.includes(o.status) && o.delay_needs_consent && o.delay_reply !== 'keep' && !mustCancel(o, at) ? html`<p class="flash">If she does not say yes by ${fmtDate(cancelBy(o))}, the app sends her money back. If you already shipped it, tap that now.</p>` : ''}
-${late && !mustCancel(o, at) ? html`<p class="flash bad">This is late. Tell her today.</p>` : ''}
+${missed && !mustCancel(o, at) ? html`<p class="flash bad">The new date passed and this has not shipped. If it went out, tap that now. If not, send her money back today. The law says you must.</p>` : ''}
+${late && !missed && !mustCancel(o, at) ? html`<p class="flash bad">This is late. Tell her today.</p>` : ''}
 <div class="card">${lines.map((l) => html`<div class="line spread"><span>${l.qty} x ${l.name}</span></div>`)}
 <div class="spread totals"><span>She paid</span><b>${usd(o.total_cents)}</b></div>
 <p class="muted">Paid ${fmtDate(o.paid_at)}. ${SHIPPABLE.includes(o.status) ? `Must ship by ${fmtDate(dueBy(o))}.` : ''}${o.tracking ? ` Tracking: ${o.tracking}.` : ''}${o.supplier_ref ? ` Supplier order: ${o.supplier_ref}.` : ''}</p>
@@ -263,7 +265,7 @@ ${o.status === 'shipped' ? html`<h2>Did it arrive?</h2>${post(ctx, `/admin/order
 ${boxes.length ? html`<h2>Messages</h2>${boxes}` : ''}
 
 ${SHIPPABLE.includes(o.status) && o.delay_notice_at && !o.delay_reply ? html`<div class="card"><p>Did she answer your delay note?</p><div class="row">${post(ctx, `/admin/orders/${o.id}/reply`, 'She will wait', { fields: { reply: 'keep' }, quiet: true })}${post(ctx, `/admin/orders/${o.id}/reply`, 'She wants her money back', { fields: { reply: 'cancel' }, quiet: true })}</div></div>` : ''}
-${SHIPPABLE.includes(o.status) ? html`<details class="card"><summary>It will be late</summary><form method="post" action="/admin/orders/${o.id}/delay">${hidden(ctx.session.csrf)}<label for="date">New date it will ship</label><input id="date" name="date" type="date" required><p><button class="quiet">Save new date</button></p></form></details>` : ''}
+${SHIPPABLE.includes(o.status) && !missed && !mustCancel(o, at) ? html`<details class="card"><summary>It will be late</summary><form method="post" action="/admin/orders/${o.id}/delay">${hidden(ctx.session.csrf)}<label for="date">New date it will ship</label><input id="date" name="date" type="date" required><p><button class="quiet">Save new date</button></p></form></details>` : ''}
 ${o.paid_at && o.status !== 'refunded' ? html`<details class="card"><summary>Send her money back</summary><p>This gives ${usd(o.total_cents)} back to her card. You cannot undo it.</p>${post(ctx, `/admin/orders/${o.id}/refund`, 'Yes, send it back')}</details>` : ''}` });
 }
 
