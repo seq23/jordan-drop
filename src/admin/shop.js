@@ -6,10 +6,11 @@ import { hidden } from '../pages/layout.js';
 import { usd, parseCents, marginPct, cardFee, profit } from '../lib/money.js';
 import { dueBy, cancelBy, isLate, mustCancel, missedNewDate, delayOrder, delayReply, refundOrder, advance, getOrder, paidOrders, SHIPPABLE } from '../lib/orders.js';
 import { score, SLOW_DAYS, STARTERS, findIdeas, writePage } from '../lib/research.js';
-import { allow, randomHex } from '../lib/security.js';
+import { allow, randomHex, secretHint } from '../lib/security.js';
 import { sendEmail } from '../lib/email.js';
 import { context, fill } from '../lib/templates.js';
 import { SUPPLIERS } from '../lib/suppliers.js';
+import { sendCjTest, cjItems } from '../lib/cj.js';
 import { view, go, post, field, copyButton, counted, dayKey, needsHer, messageBox, saveImage, STATUS_WORDS } from './common.js';
 
 const notFound = (ctx) => view(ctx, { title: 'Not found', active: '', status: 404, body: html`<h1>That is not here</h1><p><a class="btn" href="/admin">Home</a></p>` });
@@ -146,6 +147,7 @@ ${text('ship_days_max', 'Slowest it arrives, in days', p.ship_days_max, 'You mus
 ${text('ship_from', 'Ships from', p.ship_from)}
 ${text('supplier', 'Supplier name', p.supplier)}
 ${text('supplier_url', 'Link where you order it', p.supplier_url, '', ' inputmode="url"')}
+${text('cj_vid', 'CJ item code', p.cj_vid, 'Only if you buy this from CJ. Copy the SKU of the shade or size you sell.', ' maxlength="60" autocapitalize="characters" autocorrect="off"')}
 <label class="check"><input type="checkbox" name="checked" value="1"${p.compliance === 'ok' ? raw(' checked') : ''}> I checked the label and rules. No brand knock-offs, and safe to sell.</label>
 <label class="check"><input type="checkbox" name="in_stock" value="1"${p.in_stock ? raw(' checked') : ''}> In stock</label>
 <p><button class="full">Save</button></p></form>
@@ -179,10 +181,10 @@ async function saveProduct(ctx, p) {
   const compliance = field(ctx, 'checked') === '1' && p.compliance !== 'risk' ? 'ok' : p.compliance === 'ok' ? 'check' : p.compliance;
   // A published page keeps its address, so links she already shared still work.
   const slug = p.status === 'draft' && !p.is_sample ? await freeSlug(env, name, p.id) : p.slug;
-  await run(env, `UPDATE products SET slug=?2,name=?3,tagline=?4,description=?5,inside=?6,who_for=?7,skin_notes=?8,price_cents=?9,cost_cents=?10,ship_days_min=?11,ship_days_max=?12,ship_from=?13,supplier=?14,supplier_url=?15,image=?16,image_is_supplier=?17,compliance=?18,in_stock=?19 WHERE id=?1`,
+  await run(env, `UPDATE products SET slug=?2,name=?3,tagline=?4,description=?5,inside=?6,who_for=?7,skin_notes=?8,price_cents=?9,cost_cents=?10,ship_days_min=?11,ship_days_max=?12,ship_from=?13,supplier=?14,supplier_url=?15,image=?16,image_is_supplier=?17,compliance=?18,in_stock=?19,cj_vid=?20 WHERE id=?1`,
     p.id, slug, name, clip(field(ctx, 'tagline'), 100), clip(field(ctx, 'description'), 1500), clip(field(ctx, 'inside'), 1000), clip(field(ctx, 'who_for'), 250), clip(field(ctx, 'skin_notes'), 300),
     price_cents, cost_cents, min, max, clip(field(ctx, 'ship_from'), 40) || 'US', clip(field(ctx, 'supplier'), 80), supplier_url,
-    photo.key || p.image, field(ctx, 'image_is_supplier') === '1' ? 1 : 0, compliance, field(ctx, 'in_stock') === '1' ? 1 : 0);
+    photo.key || p.image, field(ctx, 'image_is_supplier') === '1' ? 1 : 0, compliance, field(ctx, 'in_stock') === '1' ? 1 : 0, clip(field(ctx, 'cj_vid'), 60).trim());
   // A live page that just lost something it needs comes off the shop until it is fixed.
   const after = await getProduct(env, p.id);
   if (after.status === 'live' && !after.is_sample && missing(after).length) {
@@ -287,6 +289,7 @@ async function orderPage(ctx, o, { note = '', bad = false, open = '' } = {}) {
     ...(o.status === 'delivered' ? ['review-ask', 'damaged'] : []), ...(o.status === 'refunded' ? ['refunded'] : []), ...(late ? ['chase'] : [])];
   const boxes = [];
   for (const id of from ? [] : pick) boxes.push(await template(id));
+  const cj = await cjBlock(ctx, o);
 
   return view(ctx, { title: `Order #${o.id}`, active: '/admin/orders', flash: note || undefined, bad, body: html`
 <p><a href="/admin/orders">All orders</a></p>
@@ -309,7 +312,7 @@ ${o.status === 'new' ? html`<h2>Send it to your supplier</h2>
 <p>Copy this. Then open your supplier and place the order.</p>
 <textarea id="ship" rows="9" readonly>${supplierOrder}</textarea>
 <p class="row">${copyButton('ship', 'Copy order')}${links.map((l) => html`<a class="btn quiet" href="${l.supplier_url}" target="_blank" rel="noopener">Open ${l.supplier || 'supplier'}</a>`)}</p>
-<form method="post" action="/admin/orders/${o.id}/sent">${hidden(ctx.session.csrf)}<label for="ref">Supplier order number <small>If you have it.</small></label><input id="ref" name="ref" maxlength="80"><p><button class="full">I ordered it</button></p></form>` : ''}
+<form method="post" action="/admin/orders/${o.id}/sent">${hidden(ctx.session.csrf)}<label for="ref">Supplier order number <small>If you have it.</small></label><input id="ref" name="ref" maxlength="80"><p><button class="full">I ordered it</button></p></form>${cj}` : ''}
 ${o.status === 'sent' ? html`<h2>Has it shipped?</h2><form method="post" action="/admin/orders/${o.id}/shipped">${hidden(ctx.session.csrf)}<label for="tracking">Tracking number <small>If you have it.</small></label><input id="tracking" name="tracking" maxlength="120"><p><button class="full">It shipped</button></p></form>` : ''}
 ${o.status === 'shipped' ? html`<h2>Did it arrive?</h2>${post(ctx, `/admin/orders/${o.id}/delivered`, 'It arrived', { full: true })}` : ''}
 
@@ -318,6 +321,17 @@ ${boxes.length ? html`<h2>Messages</h2>${boxes}` : ''}
 ${!from && SHIPPABLE.includes(o.status) && o.delay_notice_at && !o.delay_reply ? html`<div class="card"><p>Did she answer your delay note?</p><div class="row">${post(ctx, `/admin/orders/${o.id}/reply`, 'She will wait', { fields: { reply: 'keep' }, quiet: true })}${post(ctx, `/admin/orders/${o.id}/reply`, 'She wants her money back', { fields: { reply: 'cancel' }, quiet: true })}</div></div>` : ''}
 ${!from && SHIPPABLE.includes(o.status) && !missed && !mustCancel(o, at) ? html`<details class="card"><summary>It will be late</summary><form method="post" action="/admin/orders/${o.id}/delay">${hidden(ctx.session.csrf)}<label for="date">New date it will ship</label><input id="date" name="date" type="date" required><p><button class="quiet">Save new date</button></p></form></details>` : ''}
 ${!from && o.paid_at && o.status !== 'refunded' ? html`<details class="card"><summary>Send her money back</summary><p>This gives ${usd(o.total_cents)} back to her card. You cannot undo it.</p>${post(ctx, `/admin/orders/${o.id}/refund`, 'Yes, send it back')}</details>` : ''}` });
+}
+
+// CJ test send: only a practice order, only when CJ is connected. Nothing it does can ship.
+async function cjBlock(ctx, o) {
+  if (!o.test || o.status !== 'new') return '';
+  if (o.cj_test_ref) return html`<p class="flash">CJ has a TEST order for this one, number ${o.cj_test_ref}. Nothing will ship.</p>`;
+  if (!(await secretHint(ctx.env, 'cj_key'))) return '';
+  const missingCode = (await cjItems(ctx.env, o)).filter((i) => !i.code);
+  return html`<div class="card"><h2>Try it with CJ</h2>${missingCode.length
+    ? html`<p>First add a CJ item code on the product page for: ${missingCode.map((i) => i.name).join(', ')}.</p>`
+    : html`<p>This sends CJ a TEST order. CJ ships nothing and charges nothing.</p>${post(ctx, `/admin/orders/${o.id}/cj-test`, 'Send CJ a test order', { full: true, quiet: true })}`}</div>`;
 }
 
 async function orderRoutes(ctx, id, action) {
@@ -332,6 +346,10 @@ async function orderRoutes(ctx, id, action) {
   if (req.method !== 'POST') return orderPage(ctx, o);
   const back = `/admin/orders/${o.id}`;
   if (FROM[o.source] && ['delay', 'reply', 'refund'].includes(action)) return orderPage(ctx, o, { note: `Do this in ${FROM[o.source]}. That is where your buyer paid.`, bad: true });
+  if (action === 'cj-test') {
+    const r = await sendCjTest(env, o);
+    return orderPage(ctx, await getOrder(env, o.id), { note: r.say, bad: !r.ok });
+  }
   if (['sent', 'shipped', 'delivered'].includes(action)) {
     const moved = await advance(env, o, action, { tracking: clip(field(ctx, 'tracking'), 120), supplierRef: clip(field(ctx, 'ref'), 80) });
     if (!moved) return orderPage(ctx, o, { note: 'That step was already done.', bad: true });
