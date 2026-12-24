@@ -10,6 +10,7 @@ import { stripeCall, keyMode } from './stripe.js';
 import { claude } from './ai.js';
 import { sendEmail } from './email.js';
 import { door, gql, listen, resetSync } from './shopify.js';
+import { VERSION as WHOP_VERSION, listenWhop, unlistenWhop, resetWhopSync } from './whop.js';
 
 export const EVENTS = ['checkout.session.completed', 'checkout.session.async_payment_succeeded'];
 export const CHECKED = 'Dec 24, 2026';
@@ -214,16 +215,18 @@ export const STEPS = [
   },
   {
     id: 'whop', name: 'Whop', title: 'Whop: a second place to sell', optional: true,
-    why: 'Only if you also want to sell on Whop.',
+    why: 'Only if you also want to sell on Whop. Put a box there with one press, or start a paid Drop Club. Paid orders come back here.',
     cost: 'Free to join. Whop keeps about 2.7% of a sale plus 30 cents.',
     links: [['https://whop.com', 'Make a Whop account'], ['https://whop.com/dashboard/developer', 'Whop keys page']],
     how: ['Make your Whop account.', 'Open the keys page. Find "Account API Keys". Press "Create".', 'Pick "Admin". Copy the key and paste it below.'],
     see: 'A part called "Account API Keys" with a "Create" button.',
     fields: [{ name: 'whop_key', label: 'Whop key', kind: 'secret', pattern: /^[^\s<>"]{16,300}$/, wrong: 'That does not look like a Whop key. Copy the whole key.' }],
-    note: NOT_USED_YET,
     async test(env, v) {
-      const r = await ask('https://api.whop.com/api/v1/accounts/me', { headers: { authorization: `Bearer ${v.whop_key}` } });
+      const r = await ask('https://api.whop.com/api/v1/accounts/me', { headers: { authorization: `Bearer ${v.whop_key}`, 'api-version-date': WHOP_VERSION } });
       return r.status === 200 && r.data?.id ? yes('Whop works.') : refused('Whop', r.status);
+    },
+    async after(env, v, { origin }) {
+      return yes((await listenWhop(env, origin)) ? 'New paid orders will show up on Orders.' : 'We look for new orders every 15 minutes.');
     },
   },
 ];
@@ -296,11 +299,14 @@ export async function saveStep(env, s, typed, ctx) {
 }
 
 export async function forgetStep(env, s) {
+  // Whop is told to stop sending alerts while we still hold the key that can say so.
+  if (s.id === 'whop') await unlistenWhop(env);
   for (const f of s.fields) await forgetSecret(env, f.name);
   await mark(env, s.id, false);
   if (s.id === 'stripe') await forgetSecret(env, 'stripe_webhook');
   if (s.id === 'resend') await mark(env, 'domain', false);
   if (s.id === 'shopify') await resetSync(env);
+  if (s.id === 'whop') await resetWhopSync(env);
 }
 
 export const stripeMode = async (env) => {

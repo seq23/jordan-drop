@@ -10,7 +10,8 @@ import { sendEmail } from './lib/email.js';
 import * as shop from './pages/shop.js';
 import { legal, LEGAL_PATHS } from './pages/legal.js';
 import { admin } from './admin/index.js';
-import { webhook as shopifyWebhook, pullOrders } from './lib/shopify.js';
+import { webhook as shopifyWebhook, pullOrders, connection as shopifyConnection } from './lib/shopify.js';
+import { whopWebhook, pullWhop, connection as whopConnection } from './lib/whop.js';
 
 const BAG_COOKIE = 'bag';
 const cookie = (name, value, maxAge) => `${name}=${value}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${maxAge}`;
@@ -76,6 +77,7 @@ async function storefront(req, env, url, ctx) {
   const origin = url.origin;
 
   if (path === '/shopify/webhook' && method === 'POST') return new Response(null, { status: await shopifyWebhook(env, req) });
+  if (path === '/whop/webhook' && method === 'POST') return new Response(null, { status: await whopWebhook(env, req) });
 
   if (path === '/stripe/webhook' && method === 'POST') {
     const secret = await webhookSecret(env);
@@ -260,6 +262,17 @@ async function refundOverdue(env) {
   }
 }
 
+// The backup for the instant alerts from Shopify and Whop. It does nothing for a shop she has not connected.
+// One run has only so many database calls, so when both are connected they take turns, 15 minutes each.
+async function pullShops(env, at) {
+  const both = !!(await shopifyConnection(env)) && !!(await whopConnection(env));
+  const turn = Math.floor(at / 900000) % 2;
+  const runs = [];
+  if (!both || turn === 0) runs.push(pullOrders(env));
+  if (!both || turn === 1) runs.push(pullWhop(env));
+  await Promise.all(runs);
+}
+
 // Hidden from search until she says go. The variable SHOW_IN_SEARCH=yes lets Google and Bing list the shop.
 function searchGate(res, env) {
   if (env.SHOW_IN_SEARCH === 'yes') return res;
@@ -271,8 +284,7 @@ function searchGate(res, env) {
 export default {
   async scheduled(event, env, ctx) {
     ctx.waitUntil(refundOverdue(env));
-    // The backup for Shopify's instant alerts. It does nothing until she connects Shopify.
-    ctx.waitUntil(pullOrders(env));
+    ctx.waitUntil(pullShops(env, event?.scheduledTime || Date.now()));
   },
   async fetch(req, env, ctx) {
     return searchGate(await handle(req, env, ctx), env);
