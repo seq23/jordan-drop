@@ -1,0 +1,10 @@
+{
+  "name": "jordan-drop",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test --test-reporter=dot test/*.test.js",
+    "dev": "wrangler dev",
+    "deploy": "wrangler d1 migrations apply jordan-drop --remote && wrangler deploy"
+  }
+}
