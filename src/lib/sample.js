@@ -6,7 +6,7 @@ export const SAMPLES = [
   {
     slug: 'outside-box', name: 'The Outside box', price_cents: 5900, cost_cents: 2100,
     tagline: 'Everything for a night out, in one box.',
-    description: 'I picked every piece in this kit myself.\n\nClip your hair up while you get ready, tie it down in satin after, press the nails on in ten minutes and grab the hoops on your way out.',
+    description: 'Clip your hair up while you get ready, tie it down in satin after, press the nails on in ten minutes and grab the hoops on your way out.',
     inside: 'Two claw clips, one large and one small\nSatin bonnet, one size, stretch band\nPress-on nail set with glue tabs\nGold-tone hoop earrings\nPocket compact mirror',
     who_for: 'For the girl who says she is staying in and then is outside by eleven.',
     skin_notes: 'The nails are a clear base with a white tip, so your own skin and nail tone show through. The hoops are gold tone.',
@@ -15,7 +15,7 @@ export const SAMPLES = [
   {
     slug: 'pull-up-set', name: 'The Pull Up set', price_cents: 2200, cost_cents: 700,
     tagline: 'Two clips and a mirror for your bag.',
-    description: 'I picked every piece in this kit myself.\n\nThe small set that lives in your bag: hair up, lip check, out the door.',
+    description: 'The small set that lives in your bag: hair up, lip check, out the door.',
     inside: 'Two claw clips, one large and one small\nPocket compact mirror',
     who_for: 'A small gift, or your own spare set.',
     skin_notes: '', image: '/art/pullup.svg',
@@ -23,7 +23,7 @@ export const SAMPLES = [
   {
     slug: 'main-event-box', name: 'The Main Event box', price_cents: 11900, cost_cents: 4600,
     tagline: 'The birthday-night box.',
-    description: 'I picked every piece in this kit myself.\n\nFor the night that is about you: the bag, the jewelry, the nails and the bonnet for when you get home.',
+    description: 'For the night that is about you: the bag, the jewelry, the nails and the bonnet for when you get home.',
     inside: 'Mini shoulder bag\nSatin bonnet, one size, stretch band\nPress-on nail set with glue tabs\nLayered necklace and hoop earrings\nPocket compact mirror',
     who_for: 'Birthdays, graduations, first night in a new city.',
     skin_notes: 'The nails are a clear base with a white tip, so your own skin and nail tone show through. The jewelry is gold tone.',

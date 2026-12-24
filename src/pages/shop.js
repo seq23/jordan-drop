@@ -23,7 +23,7 @@ export function home({ settings, products, origin, mode, count }) {
 <section class="hero">
 <img src="${settings.owner_photo ? `/img/${settings.owner_photo}` : '/art/photo.svg'}" alt="${settings.owner_photo ? settings.owner_name : ''}" width="420" height="420">
 <h1>Your night-out kit, picked by ${settings.owner_name}. Here in ${lo}-${hi} days.</h1>
-<p>I picked every piece in this kit myself.</p>
+${products.length && products.every((p) => p.is_sample) ? html`<p>These are sample kits. The real ones are coming soon.</p>` : ''}
 <a class="btn full" href="#kits">Shop the kits</a>
 </section>
 <section class="kits" id="kits">${products.length ? products.map((p) => html`

@@ -5,7 +5,7 @@
   "compatibility_date": "2026-11-01",
   "assets": { "directory": "./public/", "binding": "ASSETS" },
   "d1_databases": [
-    { "binding": "DB", "database_name": "jordan-drop", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "migrations" }
+    { "binding": "DB", "database_name": "jordan-drop", "database_id": "5512e74e-775e-46d5-9639-a92faa492a06", "migrations_dir": "migrations" }
   ],
   "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "jordan-drop-media" }],
   "ai": { "binding": "AI" },
