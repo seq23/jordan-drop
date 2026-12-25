@@ -11,6 +11,7 @@ import { talkRoutes } from './talk.js';
 import { setupRoutes } from './setup.js';
 import { tiktokRoutes } from './tiktok.js';
 import { dropRoutes } from './drop.js';
+import { adsRoutes, adResults, resultLines } from './ads.js';
 
 const MIN_PASSCODE = 6;
 
@@ -93,6 +94,7 @@ async function home(ctx) {
   const days = Array.from({ length: 30 }, (_, i) => dayKey(at - (29 - i) * DAY));
   const daily = days.map((d) => profit(orders.filter((o) => dayKey(o.paid_at) === d), expenses.filter((e) => e.day === d)).profit);
 
+  const ads = (await adResults(ctx)).filter((r) => r.src).slice(0, 3);
   const steps = await setupSteps(ctx);
   const list = await accounts(env);
   const need = [
@@ -124,6 +126,7 @@ ${need.length ? html`<a class="card todo" href="/admin/start">Set up your shop: 
 <h2>Today's 3 things</h2>
 ${todos.slice(0, 3).map(([href, text]) => html`<a class="card todo" href="${href}">${text}</a>`)}
 <h2>Profit, last 30 days</h2><div class="card">${sparkline(daily)}<p class="hint">${usd(daily.reduce((a, b) => a + b, 0))} after product costs, card fees and what you spent.</p></div>
+${ads.length ? html`<h2>How your ads did</h2><div class="card">${resultLines(ads)}<p><a href="/admin/ads">Open Ads</a></p></div>` : ''}
 <p><a href="/">See my shop</a></p>` });
 }
 
@@ -143,7 +146,7 @@ export async function admin(req, env, url, exec) {
   }
   if (path === '/admin') return home(ctx);
 
-  for (const routes of [shopRoutes, talkRoutes, setupRoutes, tiktokRoutes, dropRoutes]) {
+  for (const routes of [shopRoutes, talkRoutes, setupRoutes, tiktokRoutes, dropRoutes, adsRoutes]) {
     const res = await routes(ctx);
     if (res) return res;
   }

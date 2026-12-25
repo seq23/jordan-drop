@@ -36,6 +36,12 @@ export const SECURITY_HEADERS = {
   'permissions-policy': 'camera=(), microphone=(), geolocation=()',
 };
 
+// Only shop pages that carry the Meta Pixel get to load it.
+export const PIXEL_CSP = SECURITY_HEADERS['content-security-policy']
+  .replace("script-src 'self'", "script-src 'self' https://connect.facebook.net")
+  .replace("img-src 'self' data:", "img-src 'self' data: https://www.facebook.com")
+  .replace("connect-src 'self'", "connect-src 'self' https://www.facebook.com https://connect.facebook.net");
+
 export function page(body, { status = 200, headers = {} } = {}) {
   return new Response('<!doctype html>' + body.toString(), {
     status, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', ...SECURITY_HEADERS, ...headers },

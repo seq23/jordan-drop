@@ -1,4 +1,5 @@
-import { page, redirect, cookies, one, all, run, settings as loadSettings, json, now, clip, setSetting, getSetting } from './lib/core.js';
+import { page, redirect, cookies, one, all, run, settings as loadSettings, json, now, clip, setSetting, getSetting, PIXEL_CSP } from './lib/core.js';
+import { adTag, tagOrder, metaPixel, sendPurchase } from './lib/ads.js';
 import { priceBag, MAX_QTY } from './lib/money.js';
 import { sameOrigin, allow, clientIp, getSession, safeEqual } from './lib/security.js';
 import { stripeKey, webhookSecret, verifyWebhook, keyMode, stripeCall, sessionBody } from './lib/stripe.js';
@@ -40,6 +41,25 @@ async function onPaid(env, order, origin) {
   const settings = await loadSettings(env);
   const mail = fill('order-confirmed', context({ settings, origin, order }));
   await sendEmail(env, { to: order.email, subject: mail.subject, body: mail.body, orderId: order.id, kind: 'order-confirmed' });
+  // Telling an ad account about a sale must never undo the sale.
+  try { await sendPurchase(env, order, origin); } catch (err) { console.log('purchase not sent', err?.message); }
+}
+
+// Shop pages only: never a page whose address holds an order, review or payment link.
+const adPage = (path) => path === '/' || path.startsWith('/p/') || ['/links', '/drop', '/bag'].includes(path);
+
+// An ad link is remembered for 7 days, and a connected Meta Pixel counts the visit.
+async function forAds(env, req, url, res) {
+  if (req.method !== 'GET' || res.status !== 200 || !adPage(url.pathname)) return res;
+  const tag = adTag(url);
+  if (tag) res.headers.append('set-cookie', cookie('ad', tag, 7 * 86400));
+  if (req.headers.get('sec-gpc') === '1') return res;
+  const keys = await metaPixel(env);
+  if (!keys || !/^[0-9]+$/.test(keys.meta_pixel)) return res;
+  const body = (await res.text()).replace('</body>', `<script src="/pixel.js" data-pixel="${keys.meta_pixel}" defer></script></body>`);
+  const headers = new Headers(res.headers);
+  headers.set('content-security-policy', PIXEL_CSP);
+  return new Response(body, { status: res.status, headers });
 }
 
 // Anyone may ask whether checkout is up. That only reads the Stripe key and opens nothing.
@@ -230,6 +250,8 @@ async function storefront(req, env, url, ctx) {
     if (mode === 'live' && hasSample) return fail('A practice item is in your bag. Take it out to check out.');
     const friend = cookies(req).friend === '1';
     const order = await createPending(env, priced, { friend, test: mode !== 'live' });
+    // A browser that says "do not share" keeps no browser name, so nothing is ever sent for it.
+    await tagOrder(env, order.id, { tag: cookies(req).ad, userAgent: req.headers.get('sec-gpc') === '1' ? '' : req.headers.get('user-agent') });
     const r = await stripeCall(env, 'POST', '/checkout/sessions', sessionBody({ ...priced, origin, orderId: order.id, token: order.token, store: settings.store_name }), { idempotencyKey: `order-${order.token}` });
     if (!r.ok || !r.data?.url) {
       await run(env, "UPDATE orders SET status = 'canceled' WHERE id = ?1", order.id);
@@ -313,7 +335,7 @@ async function handle(req, env, ctx) {
   const url = new URL(req.url);
   try {
     if (url.pathname === '/admin' || url.pathname.startsWith('/admin/')) return await admin(req, env, url, ctx);
-    return await storefront(req, env, url, ctx);
+    return await forAds(env, req, url, await storefront(req, env, url, ctx));
   } catch (err) {
     console.log('error', url.pathname, err?.stack || String(err));
     return page('<meta name="viewport" content="width=device-width,initial-scale=1"><title>Oops</title><link rel="stylesheet" href="/style.css"><main class="wrap"><h1>Something went wrong</h1><p>Nothing was lost. Go back and try again in a minute.</p><p><a href="/">Back to the start</a></p></main>', { status: 500 });
