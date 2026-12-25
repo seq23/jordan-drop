@@ -63,7 +63,10 @@ export async function dropWebhook(env, newKey) {
 
 const LINK_LEFT = 'The old order link may still be in Stripe. Delete it at dashboard.stripe.com/webhooks.';
 
-const hookOn = async (env) => !!(env.STRIPE_WEBHOOK_SECRET || (await secretHint(env, 'stripe_webhook')));
+// The shop's own practice secret only counts while the practice key is the one in use: once her
+// key is saved, only a link made in her account tells the shop when someone pays.
+export const hookOn = async (env) => !!((await secretHint(env, 'stripe_webhook'))
+  || (env.STRIPE_WEBHOOK_SECRET && !(await secretHint(env, 'stripe_secret'))));
 
 export const STEPS = [
   {

@@ -216,6 +216,21 @@ test('the Remove button for the secret this shop made takes its link out of Stri
   assert.equal(await readSecret(shop.env, 'stripe_webhook'), '');
 });
 
+test('with her key saved and no order link, Set up does not say saving the key will turn it on', async () => {
+  const shop = await connected();
+  await withFetch(good.stripe, async () => {
+    await shop.post('/admin/connections/forget', { what: 'webhook' });
+  });
+  // The practice account's own secret is on the live shop: it says nothing about her account.
+  for (const practice of [undefined, 'whsec_practiceAccount']) {
+    shop.env.STRIPE_WEBHOOK_SECRET = practice;
+    const { text } = await shop.req('/admin/start?open=stripe');
+    assert.ok(text.includes('It is not set up yet.'));
+    assert.ok(!text.includes('It turns on when you save your key.'));
+    assert.ok(!text.includes('It is on. We set it up'));
+  }
+});
+
 test('Home, Set up and Connections say plainly whether the money is real', async () => {
   for (const [key, words, not] of [
     ['sk_test_x', 'Practice (no real money)', 'Live: real money'],

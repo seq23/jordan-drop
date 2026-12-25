@@ -3,7 +3,7 @@ import { html, raw, setSetting, clip } from '../lib/core.js';
 import { MORE, hidden } from '../pages/layout.js';
 import { saveSecret, readSecret, secretHint, forgetSecret, setPasscode, checkPasscode, startSession, allow, clearLinks } from '../lib/security.js';
 import { MIN_PASSCODE, EMAIL } from './door.js';
-import { accounts, saveStep, testStep, forgetStep, dropWebhook, step, CHECKED } from '../lib/providers.js';
+import { accounts, saveStep, testStep, forgetStep, dropWebhook, hookOn, step, CHECKED } from '../lib/providers.js';
 import { view, go, post, setupSteps, saveImage, moneyBadge } from './common.js';
 import { emailReady } from '../lib/email.js';
 
@@ -64,9 +64,9 @@ async function box(ctx, f, hint) {
 }
 
 // Stripe tells the shop about each paid order. We set that up; this is the way to do it by hand.
-function orderLink(ctx, hint) {
-  const on = !!(hint || ctx.env.STRIPE_WEBHOOK_SECRET);
-  return html`<p class="hint">The order link tells your shop when someone pays. ${on ? 'It is on. We set it up with Stripe for you.' : 'It turns on when you save your key.'}</p>
+function orderLink(ctx, on, keySaved) {
+  const off = keySaved ? 'It is not set up yet. Set it up by hand below.' : 'It turns on when you save your key.';
+  return html`<p class="hint">The order link tells your shop when someone pays. ${on ? 'It is on. We set it up with Stripe for you.' : off}</p>
 <details><summary>Set up the order link by hand</summary>
 <p>Only do this if you saved your key and the line above does not say it is on.</p>
 <p><a href="https://dashboard.stripe.com/webhooks" target="_blank" rel="noopener">Open the Stripe page for this</a></p>
@@ -111,7 +111,7 @@ async function start(ctx, { open, result, flash, bad, status } = {}) {
     const practice = !s.hints[0] && ctx.env.STRIPE_SECRET_KEY;
     return html`<p>${moneyBadge(ctx)}</p>
 ${practice ? html`<p class="hint">Your shop is using a practice key now. No real money moves. Paste your own to get paid.</p>` : ''}
-${orderLink(ctx, await secretHint(ctx.env, 'stripe_webhook'))}`;
+${orderLink(ctx, await hookOn(ctx.env), !!s.hints[0])}`;
   };
   const cards = [];
   for (const [i, s] of list.entries()) {
