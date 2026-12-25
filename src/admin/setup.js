@@ -1,12 +1,12 @@
 // More, Set up, Settings and Connections.
 import { html, raw, setSetting, clip } from '../lib/core.js';
 import { MORE, hidden } from '../pages/layout.js';
-import { saveSecret, readSecret, secretHint, forgetSecret, setPasscode, checkPasscode, startSession, allow } from '../lib/security.js';
-import { accounts, saveStep, testStep, forgetStep, step, CHECKED } from '../lib/providers.js';
-import { view, go, post, setupSteps, saveImage } from './common.js';
+import { saveSecret, readSecret, secretHint, forgetSecret, setPasscode, checkPasscode, startSession, allow, clearLinks } from '../lib/security.js';
+import { MIN_PASSCODE, EMAIL } from './door.js';
+import { accounts, saveStep, testStep, forgetStep, dropWebhook, hookOn, step, CHECKED } from '../lib/providers.js';
+import { view, go, post, setupSteps, saveImage, moneyBadge } from './common.js';
+import { emailReady } from '../lib/email.js';
 
-const MIN_PASSCODE = 6;
-const EMAIL = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/;
 const TOO_MANY = 'Too many tests. Wait 15 minutes.';
 
 function more(ctx) {
@@ -19,10 +19,36 @@ const stepCard = (ctx, s, n, next) => html`<details class="card"${next ? raw(' o
 <summary>${s.done ? html`<span class="pill">Done</span>` : html`<span class="pill pink">${n}</span>`} ${s.title}</summary>
 <p>${s.why}</p>
 ${s.how ? html`<ol>${s.how.map((h) => html`<li>${h}</li>`)}</ol>` : ''}
-${s.links ? html`<p>${s.links.map(([href, label]) => html`<a class="btn quiet" href="${href}" target="_blank" rel="noopener">${label}</a> `)}</p>` : ''}
+${s.links ? html`<p class="row">${s.links.map(([href, label]) => html`<a class="btn quiet" href="${href}" target="_blank" rel="noopener">${label}</a> `)}</p>` : ''}
 ${s.to ? html`<p><a class="btn" href="${s.to[0]}">${s.to[1]}</a></p>` : ''}
 ${s.manual ? post(ctx, '/admin/start/mark', s.done ? 'Not done yet' : 'I did this', { fields: { step: s.id, done: s.done ? '' : '1' }, quiet: s.done }) : ''}
 </details>`;
+
+// The same five steps as the welcome email, with the links that do them.
+const GUIDE = [
+  ['Make your passcode', 'You did this one. Keep your email right in Settings. It is where a new passcode link goes.', '/admin/settings', 'Open Settings'],
+  ['Connect your own Stripe', 'Stripe takes the card payments. Make your own Stripe account, copy your secret key and paste it into your shop. Until you do this, no one can be charged. When your shop says "Live: real money goes to your Stripe", you are on.', '/admin/start?open=stripe', 'Connect Stripe'],
+  ['Add your shop email and mailing address', 'Buyers need a way to reach you. Both show on your Contact page.', '/admin/settings', 'Add them'],
+  ['Publish your first product', 'The kits on your shop now are samples. Find one in Research and make it yours.', '/admin/research', 'Find a product'],
+  ['Order one box, then tell 3 friends', 'Order one box for yourself and check it. Then text 3 friends your link.', '/admin/friends', 'Write the texts'],
+];
+
+async function guide(ctx) {
+  const canMail = await emailReady(ctx.env).catch(() => null);
+  return view(ctx, { title: 'Set up guide', active: '/admin/guide', body: html`<h1>Set up guide</h1>
+<p>${moneyBadge(ctx)}</p>
+<p>Do these 5 steps in order. You can stop and come back any time.</p>
+${GUIDE.map(([title, why, href, label], i) => html`<section class="card"><h2><span class="pill pink">${i + 1}</span> ${title}</h2>
+<p>${why}</p><p><a class="btn quiet" href="${href}">${label}</a></p></section>`)}
+<h2>Good to know</h2>
+<section class="card">
+<p>Stripe keeps 2.9% plus 30 cents of each US card sale. Stripe has no monthly fee.</p>
+<p>Your first payout usually takes 7 to 14 days. Add your bank in <a href="https://dashboard.stripe.com/settings/money-management" target="_blank" rel="noopener">your Stripe payout settings</a>.</p>
+<p>Your Stripe secret key is yours alone. Paste it only into your own shop. Never email or text it to anyone.</p>
+${canMail ? html`<p data-reset="on">Forgot your passcode? Tap "Forgot passcode?" on the sign in page. A link comes to your email.</p>`
+    : html`<p data-reset="off">Forgot your passcode? This shop cannot send that email yet. It starts working after Resend and your own web address are connected. Until then, reply to your welcome email and ask for a new link.</p>`}
+</section>` });
+}
 
 const tried = (result) => (result ? html`<p class="flash${result.ok ? '' : ' bad'}" role="status">${result.say}</p>` : '');
 const actions = (ctx, id) => html`<div class="row">${post(ctx, `/admin/connections/test#${id}`, 'Test again', { fields: { what: id }, quiet: true })}
@@ -38,12 +64,12 @@ async function box(ctx, f, hint) {
 }
 
 // Stripe tells the shop about each paid order. We set that up; this is the way to do it by hand.
-function orderLink(ctx, hint) {
-  const on = !!(hint || ctx.env.STRIPE_WEBHOOK_SECRET);
-  return html`<p class="hint">We also set up the order link with Stripe for you. It is ${on ? 'on' : 'off'}.</p>
+function orderLink(ctx, on, keySaved) {
+  const off = keySaved ? 'It is not set up yet. Set it up by hand below.' : 'It turns on when you save your key.';
+  return html`<p class="hint">The order link tells your shop when someone pays. ${on ? 'It is on. We set it up with Stripe for you.' : off}</p>
 <details><summary>Set up the order link by hand</summary>
-<p>Only do this if the line above says it is off.</p>
-<p><a href="https://dashboard.stripe.com/test/webhooks" target="_blank" rel="noopener">Open the Stripe page for this</a></p>
+<p>Only do this if you saved your key and the line above does not say it is on.</p>
+<p><a href="https://dashboard.stripe.com/webhooks" target="_blank" rel="noopener">Open the Stripe page for this</a></p>
 <p>Add this web address: <span id="hookurl">${ctx.origin}/stripe/webhook</span></p>
 <p>Pick "checkout.session.completed" and "checkout.session.async_payment_succeeded". Then copy the "Signing secret".</p>
 <form method="post" action="/admin/connections/save#stripe">${hidden(ctx.session.csrf)}<input type="hidden" name="what" value="webhook">
@@ -59,7 +85,7 @@ ${tried(result)}
 ${s.optional ? html`<p><span class="tag">You can skip this</span></p>` : ''}
 <p>${s.why}</p>
 <p><b>Cost:</b> ${s.cost} <span class="muted">(checked ${CHECKED})</span></p>
-<p>${s.links.map(([href, label]) => html`<a class="btn quiet" href="${href}" target="_blank" rel="noopener">${label}</a> `)}</p>
+<p class="row">${s.links.map(([href, label]) => html`<a class="btn quiet" href="${href}" target="_blank" rel="noopener">${label}</a> `)}</p>
 <ol>${s.how.map((h) => html`<li>${h}</li>`)}</ol>
 <p><b>You will see:</b> ${s.see}</p>
 ${s.note ? html`<p class="hint">${s.note}</p>` : ''}
@@ -83,8 +109,9 @@ async function start(ctx, { open, result, flash, bad, status } = {}) {
   const openId = open || ctx.url.searchParams.get('open') || nextAccount?.id;
   const stripeExtra = async (s) => {
     const practice = !s.hints[0] && ctx.env.STRIPE_SECRET_KEY;
-    return html`${practice ? html`<p class="hint">Your shop is using a practice key now. No real money moves. Paste your own to get paid.</p>` : ''}
-${orderLink(ctx, await secretHint(ctx.env, 'stripe_webhook'))}`;
+    return html`<p>${moneyBadge(ctx)}</p>
+${practice ? html`<p class="hint">Your shop is using a practice key now. No real money moves. Paste your own to get paid.</p>` : ''}
+${orderLink(ctx, await hookOn(ctx.env), !!s.hints[0])}`;
   };
   const cards = [];
   for (const [i, s] of list.entries()) {
@@ -125,7 +152,26 @@ async function settingsPage(ctx, { flash, bad, status, values } = {}) {
 <label for="old">Passcode now</label><input id="old" name="old" type="password" autocomplete="current-password" required>
 <label for="new">New passcode</label><input id="new" name="new" type="password" autocomplete="new-password" minlength="${MIN_PASSCODE}" required>
 <label for="again">New passcode again</label><input id="again" name="again" type="password" autocomplete="new-password" minlength="${MIN_PASSCODE}" required>
-<p><button>Change it</button></p></form></details>` });
+<p><button>Change it</button></p></form></details>
+<details class="card"><summary>Change my sign-in email</summary>
+<p class="hint">A new passcode link goes here if you forget yours. Buyers never see it.</p>
+<form method="post" action="/admin/settings/email">${hidden(ctx.session.csrf)}
+<label for="owner_email">My email</label><input id="owner_email" name="owner_email" type="email" autocomplete="email" value="${s.owner_email}" maxlength="120" required>
+<label for="passcode">Passcode now</label><input id="passcode" name="passcode" type="password" autocomplete="current-password" required>
+<p><button>Save my email</button></p></form></details>` });
+}
+
+// Who can get a reset link is as important as the passcode, so it asks for it.
+async function changeEmail(ctx) {
+  const { env, form } = ctx;
+  const fail = (why, status = 400) => settingsPage(ctx, { flash: why, bad: true, status });
+  if (!(await allow(env, 'door:change', 5))) return fail('Too many tries. Wait 15 minutes, then try again.', 429);
+  if (!(await checkPasscode(env, String(form.get('passcode') || '')))) return fail('Your passcode now is not right.', 403);
+  const email = clip(form.get('owner_email'), 120);
+  if (!EMAIL.test(email)) return fail('That email does not look right.');
+  await setSetting(env, 'owner_email', email);
+  await clearLinks(env);
+  return go('/admin/settings', 'saved');
 }
 
 // Dollars as she types them, to cents. null means it is not a price.
@@ -164,6 +210,7 @@ async function changePasscode(ctx) {
   if (next.length < MIN_PASSCODE) return fail(`Use at least ${MIN_PASSCODE} letters or numbers.`);
   if (next !== String(form.get('again') || '')) return fail('The two new ones did not match.');
   await setPasscode(env, next);
+  await clearLinks(env);
   // Every phone that was signed in is signed out, except this one.
   await env.DB.prepare('DELETE FROM sessions').run();
   const cookie = await startSession(env);
@@ -176,8 +223,10 @@ async function connections(ctx) {
   const list = await accounts(ctx.env);
   return view(ctx, { title: 'Connections', active: '/admin/connections', body: html`<h1>Connections</h1>
 <p>This shows what your shop is linked to. Open Set up to link more.</p>
+<p><a href="/admin/guide">Read the Set up guide</a></p>
 ${list.map((a) => html`<section class="card"><h2>${a.title}</h2>
 <p>${a.done ? html`<span class="pill good">Connected</span>` : html`<span class="tag">Not connected yet</span>`}</p>
+${a.id === 'stripe' ? html`<p>${moneyBadge(ctx)}</p>` : ''}
 <p><a class="btn quiet" href="/admin/start?open=${a.id}#${a.id}">Set up</a></p>
 ${a.saved ? actions(ctx, a.id) : ''}</section>`)}` });
 }
@@ -190,6 +239,8 @@ async function saveKeys(ctx) {
     const secret = clip(form.get('stripe_webhook'), 300);
     if (!/^whsec_[A-Za-z0-9]{8,}$/.test(secret)) return start(ctx, { open: 'stripe', result: { ok: false, say: 'That does not look like a signing secret. It starts with whsec_.' } });
     await saveSecret(env, 'stripe_webhook', secret);
+    // Her own link now, so ours is no longer the one in use: removing Stripe will ask her to delete it.
+    await setSetting(env, 'stripe_webhook_id', '');
     return go('/admin/start?open=stripe', 'saved');
   }
   const s = step(what);
@@ -215,15 +266,19 @@ async function testKey(ctx) {
 async function forget(ctx) {
   const what = String(ctx.form.get('what') || '');
   const s = step(what);
-  if (what === 'webhook') await forgetSecret(ctx.env, 'stripe_webhook');
-  else if (s) await forgetStep(ctx.env, s);
-  return go(s ? `/admin/start?open=${s.id}` : '/admin/start', 'forgot');
+  let linkLeft = false;
+  if (what === 'webhook') {
+    linkLeft = !(await dropWebhook(ctx.env));
+    await forgetSecret(ctx.env, 'stripe_webhook');
+  } else if (s) ({ linkLeft = false } = (await forgetStep(ctx.env, s)) || {});
+  return go(s ? `/admin/start?open=${s.id}` : '/admin/start', linkLeft ? 'linkleft' : 'forgot');
 }
 
 export async function setupRoutes(ctx) {
   const [page, action] = ctx.seg;
   const posting = ctx.req.method === 'POST';
   if (page === 'more' && !action) return more(ctx);
+  if (page === 'guide' && !action) return guide(ctx);
   if (page === 'start') {
     if (posting && action === 'mark' && ctx.form.get('step') === 'box') {
       await setSetting(ctx.env, 'step_box', ctx.form.get('done') ? '1' : '');
@@ -234,6 +289,7 @@ export async function setupRoutes(ctx) {
   if (page === 'settings') {
     if (posting && action === 'save') return saveSettings(ctx);
     if (posting && action === 'passcode') return changePasscode(ctx);
+    if (posting && action === 'email') return changeEmail(ctx);
     return action ? null : settingsPage(ctx);
   }
   if (page === 'connections') {

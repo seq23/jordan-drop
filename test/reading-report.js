@@ -5,10 +5,14 @@ import { makeShop } from './harness.js';
 import { LIMIT, warnIfHard } from './reading.js';
 
 const OWNER = ['/admin', '/admin/start', '/admin/research', '/admin/products', '/admin/orders', '/admin/messages',
-  '/admin/friends', '/admin/reviews', '/admin/suppliers', '/admin/connections', '/admin/money', '/admin/settings', '/admin/more', '/admin/tiktok', '/admin/drop'];
+  '/admin/friends', '/admin/reviews', '/admin/suppliers', '/admin/connections', '/admin/money', '/admin/settings', '/admin/more', '/admin/tiktok', '/admin/drop',
+  '/admin/ads', '/admin/ads/1', '/admin/guide'];
 
 const shop = makeShop();
 await shop.signIn();
+// The ads page for one box only opens when the shop has a real box.
+shop.env.DB.raw.exec(`INSERT INTO products (id, slug, name, price_cents, cost_cents, status, is_sample, in_stock, created_at)
+  VALUES (1, 'night-box', 'Night Box', 4200, 1500, 'live', 0, 1, 1)`);
 let hard = 0;
 for (const path of OWNER) {
   const res = await shop.req(path);

@@ -29,8 +29,9 @@ ${mode === 'test' ? html`<div class="testbar">TEST mode. No real money moves.</d
 
 export const TABS = [['/admin', 'Home'], ['/admin/research', 'Research'], ['/admin/products', 'Products'], ['/admin/orders', 'Orders'], ['/admin/messages', 'Messages']];
 export const MORE = [
+  ['/admin/guide', 'Set up guide', '5 steps to your first sale'],
   ['/admin/friends', 'Friends', 'Text your friends your link'], ['/admin/reviews', 'Reviews', 'What buyers said'],
-  ['/admin/drop', 'Drop list', 'Who wants a text'], ['/admin/tiktok', 'TikTok Shop', 'List your boxes there'], ['/admin/suppliers', 'Suppliers', 'Where to buy stock'], ['/admin/connections', 'Connections', 'What your shop is linked to'],
+  ['/admin/ads', 'Ads', 'Make ads and see what sells'], ['/admin/drop', 'Drop list', 'Who wants a text'], ['/admin/tiktok', 'TikTok Shop', 'List your boxes there'], ['/admin/suppliers', 'Suppliers', 'Where to buy stock'], ['/admin/connections', 'Connections', 'What your shop is linked to'],
   ['/admin/money', 'Money', 'Sales, costs and profit'], ['/admin/settings', 'Settings', 'Your details, photo, passcode'],
   ['/admin/start', 'Set up', 'Step by step, at your pace'],
 ];

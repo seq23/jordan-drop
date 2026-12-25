@@ -36,6 +36,12 @@ export const SECURITY_HEADERS = {
   'permissions-policy': 'camera=(), microphone=(), geolocation=()',
 };
 
+// Only shop pages that carry the Meta Pixel get to load it.
+export const PIXEL_CSP = SECURITY_HEADERS['content-security-policy']
+  .replace("script-src 'self'", "script-src 'self' https://connect.facebook.net")
+  .replace("img-src 'self' data:", "img-src 'self' data: https://www.facebook.com")
+  .replace("connect-src 'self'", "connect-src 'self' https://www.facebook.com https://connect.facebook.net");
+
 export function page(body, { status = 200, headers = {} } = {}) {
   return new Response('<!doctype html>' + body.toString(), {
     status, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', ...SECURITY_HEADERS, ...headers },
@@ -66,7 +72,7 @@ export const one = (env, sql, ...args) => env.DB.prepare(sql).bind(...args).firs
 export const run = async (env, sql, ...args) => (await env.DB.prepare(sql).bind(...args).run()).meta;
 
 export const DEFAULTS = {
-  store_name: 'DOLLED', owner_name: 'Jordan', contact_email: '', business_address: '', business_state: '',
+  store_name: 'DOLLED', owner_name: 'Jordan', contact_email: '', owner_email: '', business_address: '', business_state: '',
   shipping_cents: '595', free_shipping_over_cents: '7500', owner_photo: '',
 };
 export async function settings(env) {

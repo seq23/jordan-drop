@@ -36,24 +36,46 @@ export async function makeWebhook(env, key, origin) {
   const made = await stripeCall(env, 'POST', '/webhook_endpoints', body, { key });
   if (!made.ok || !made.data?.secret) return false;
   await saveSecret(env, 'stripe_webhook', made.data.secret);
+  // Remembered so that removing or changing her key can take this link away again.
+  await setSetting(env, 'stripe_webhook_id', made.data.id);
   for (const old of list.data.data || []) {
     if (old.url === url && old.id !== made.data.id) await stripeCall(env, 'DELETE', `/webhook_endpoints/${encodeURIComponent(old.id)}`, null, { key });
   }
   return true;
 }
 
-const hookOn = async (env) => !!(env.STRIPE_WEBHOOK_SECRET || (await secretHint(env, 'stripe_webhook')));
+// Takes away the order link this shop made. Call it while the old key is still saved.
+// False means a link may still be sitting in a Stripe account.
+export async function dropWebhook(env, newKey) {
+  const id = await getSetting(env, 'stripe_webhook_id');
+  // No id of ours, but a signing secret is saved: she made that link by hand.
+  if (!id) return !(await secretHint(env, 'stripe_webhook'));
+  let key = '';
+  try { key = await readSecret(env, 'stripe_secret'); } catch { key = ''; }
+  const path = `/webhook_endpoints/${encodeURIComponent(id)}`;
+  const first = key ? await stripeCall(env, 'DELETE', path, null, { key }) : null;
+  // Only the key that made the link can say it is already gone (another account says 404 too).
+  let gone = !!first && (first.ok || first.status === 404);
+  if (!gone && newKey && newKey !== key) gone = (await stripeCall(env, 'DELETE', path, null, { key: newKey })).ok;
+  await setSetting(env, 'stripe_webhook_id', '');
+  return gone;
+}
 
-const NOT_USED_YET = 'Your shop does not use this yet. We keep it locked up for when it can.';
+const LINK_LEFT = 'The old order link may still be in Stripe. Delete it at dashboard.stripe.com/webhooks.';
+
+// The shop's own practice secret only counts while the practice key is the one in use: once her
+// key is saved, only a link made in her account tells the shop when someone pays.
+export const hookOn = async (env) => !!((await secretHint(env, 'stripe_webhook'))
+  || (env.STRIPE_WEBHOOK_SECRET && !(await secretHint(env, 'stripe_secret'))));
 
 export const STEPS = [
   {
     id: 'stripe', name: 'Stripe', title: 'Stripe: get paid',
     why: 'Stripe takes the card and sends the money to your bank.',
     cost: 'Free to make. Stripe keeps about 2.9% of each sale plus 30 cents.',
-    links: [['https://dashboard.stripe.com/register', 'Make a Stripe account'], ['https://dashboard.stripe.com/test/apikeys', 'Practice keys page'], ['https://dashboard.stripe.com/apikeys', 'Real keys page']],
-    how: ['Press "Make a Stripe account". Use your email.', 'Open the practice keys page. Practice keys move no real money.', 'Find "Secret key". Press "Reveal", then copy it.', 'Paste it below. We set up the order link for you.', 'Ready to sell for real? Stripe will ask who you are and for your bank. Then paste your real key here.'],
-    see: 'A list with two keys: "Publishable key" and "Secret key". You want the secret one. It starts with sk_.',
+    links: [['https://dashboard.stripe.com/register', 'Make a Stripe account'], ['https://dashboard.stripe.com/apikeys', 'Open my keys page']],
+    how: ['Press "Make a Stripe account". Use your email.', 'Stripe asks who you are and for your bank. Finish that. It turns on real money.', 'Open your keys page. Press "Create secret key".', 'Copy the key right away. Stripe shows it only once.', 'Paste it below. We set up the order link for you.'],
+    see: 'A key that starts with sk_live_. Do not copy the one called "Publishable key".',
     fields: [{ name: 'stripe_secret', label: 'Secret key (starts with sk_)', kind: 'secret', pattern: /^(sk|rk)_(test|live)_[A-Za-z0-9]{8,}$/, wrong: 'That does not look like a Stripe secret key. It starts with sk_.' }],
     checkFirst: true,
     async test(env, v) {
@@ -129,21 +151,24 @@ export const STEPS = [
     id: 'meta', name: 'Meta', title: 'Meta: ads on Instagram and Facebook', optional: true,
     why: 'This lets you run ads and see which ads make sales.',
     cost: 'Free to set up. You only pay for ads you turn on.',
-    links: [['https://business.facebook.com', 'Make a business account'], ['https://business.facebook.com/events_manager2', 'Events Manager'], ['https://developers.facebook.com/apps', 'Make an app'], ['https://business.facebook.com/settings/system-users', 'System users page']],
-    how: ['Make a business account. Add an ad account. Copy its number.', 'In Events Manager, press "Connect data", pick "Web", then "Create pixel". Copy the pixel number.', 'On the app page, press "Create app" and follow the steps.', 'On the system users page, add a user with the "Admin" role. Press "Add assets" and give it your ad account and pixel.', 'Press "Generate new token". Pick your app. Check "ads_management" and "business_management". Copy the key.', 'Paste all three below.'],
-    see: 'A long box of letters and numbers that shows one time. The ad account and pixel numbers are only digits.',
+    links: [['https://business.facebook.com', 'Make a business account'], ['https://business.facebook.com/events_manager2', 'Events Manager'], ['https://developers.facebook.com/apps', 'Make an app'], ['https://business.facebook.com/settings/system-users', 'System users page'], ['https://business.facebook.com/settings/pages', 'Your Facebook Pages']],
+    how: ['Make a business account. Add an ad account. Copy its number.', 'Make a Facebook Page for your shop if you have none. Copy its page number from the "About" part of the Page.', 'In Events Manager, press "Connect data", pick "Web", then "Create pixel". Copy the pixel number.', 'On the app page, press "Create app" and follow the steps.', 'On the system users page, add a user with the "Admin" role. Press "Add assets" and give it your ad account, pixel, and Page.', 'Press "Generate new token". Pick your app. Check "ads_management", "business_management", "pages_manage_ads", "pages_show_list", and "pages_read_engagement". Copy the key.', 'Paste all four below.'],
+    see: 'A long box of letters and numbers that shows one time. The other three numbers are only digits.',
     fields: [
       { name: 'meta_token', label: 'Meta key (Meta calls it "access token")', kind: 'secret', pattern: /^[A-Za-z0-9_-]{20,600}$/, wrong: 'That does not look like a Meta key. Copy the whole long box.' },
       { name: 'meta_ad_account', label: 'Ad account number', kind: 'text', pattern: /^(act_)?\d{5,20}$/, wrong: 'The ad account number is only digits.' },
       { name: 'meta_pixel', label: 'Pixel number', kind: 'text', pattern: /^\d{5,20}$/, wrong: 'The pixel number is only digits.' },
+      { name: 'meta_page', label: 'Facebook Page number', kind: 'text', pattern: /^\d{5,20}$/, wrong: 'The Page number is only digits.' },
     ],
-    note: `${NOT_USED_YET} Meta checks new apps before they can run live ads. This can take days or weeks, so start early.`,
+    note: 'Your shop only makes ads that are turned off. Meta checks new apps before they can run live ads. This can take days or weeks, so start early.',
     async test(env, v) {
       const t = encodeURIComponent(v.meta_token);
       const account = await ask(`https://graph.facebook.com/v27.0/act_${v.meta_ad_account.replace(/^act_/, '')}?fields=name,account_status&access_token=${t}`);
       if (account.status !== 200 || !account.data?.id) return refused('Meta', account.status);
       const pixel = await ask(`https://graph.facebook.com/v27.0/${v.meta_pixel}?fields=name&access_token=${t}`);
       if (pixel.status !== 200 || !pixel.data?.id) return no('Meta took your key but not your pixel number. Copy it again from Events Manager.');
+      const page = await ask(`https://graph.facebook.com/v27.0/${v.meta_page}?fields=name&access_token=${t}`);
+      if (page.status !== 200 || !page.data?.id) return no('Meta took your key but not your Page number. Check that your key can use the Page.');
       return yes('Meta works.');
     },
   },
@@ -159,7 +184,7 @@ export const STEPS = [
       { name: 'tiktok_advertiser', label: 'Advertiser ID', kind: 'text', pattern: /^\d{5,30}$/, wrong: 'The advertiser ID is only digits.' },
       { name: 'tiktok_pixel', label: 'Pixel ID', kind: 'text', pattern: /^[A-Za-z0-9]{10,40}$/, wrong: 'The pixel ID is only letters and digits.' },
     ],
-    note: NOT_USED_YET,
+    note: 'Your shop only makes TikTok ads that are turned off.',
     async test(env, v) {
       const ids = encodeURIComponent(JSON.stringify([v.tiktok_advertiser]));
       const r = await ask(`https://business-api.tiktok.com/open_api/v1.3/advertiser/info/?advertiser_ids=${ids}`, { headers: { 'Access-Token': v.tiktok_token } });
@@ -174,7 +199,6 @@ export const STEPS = [
     how: ['Make an account.', 'Connect your TikTok and Instagram inside Postiz.', 'Open "Settings", then "Developers", then "Public API".', 'Copy the key and paste it below.'],
     see: 'A box named "Public API" with a long key and a copy button.',
     fields: [{ name: 'postiz_key', label: 'Postiz key', kind: 'secret', pattern: /^[^\s<>"]{16,300}$/, wrong: 'That does not look like a Postiz key. Copy the whole key.' }],
-    note: NOT_USED_YET,
     async test(env, v) {
       const r = await ask('https://api.postiz.com/public/v1/integrations', { headers: { authorization: v.postiz_key } });
       return r.status === 200 && Array.isArray(r.data) ? yes('Postiz works.') : refused('Postiz', r.status);
@@ -286,6 +310,13 @@ export async function saveStep(env, s, typed, ctx) {
   }
   let result = s.checkFirst ? await s.test(env, values, ctx) : null;
   if (result && !result.ok) return result;
+  // A different Stripe key: take the old order link away while the old key is still here.
+  let linkLeft = false;
+  if (s.id === 'stripe') {
+    let old = '';
+    try { old = await readSecret(env, 'stripe_secret'); } catch { old = ''; }
+    if (old !== values.stripe_secret && (old || (await getSetting(env, 'stripe_webhook_id')))) linkLeft = !(await dropWebhook(env, values.stripe_secret));
+  }
   for (const f of s.fields) await saveSecret(env, f.name, values[f.name]);
   await mark(env, s.id, false);
   if (s.id === 'resend') await mark(env, 'domain', false);
@@ -293,7 +324,7 @@ export async function saveStep(env, s, typed, ctx) {
   await mark(env, s.id, result.ok);
   if (result.ok && s.after) {
     const extra = await s.after(env, values, ctx);
-    return { ok: extra.ok, say: `${result.say} ${extra.say}` };
+    return { ok: extra.ok, say: [result.say, extra.say, linkLeft ? LINK_LEFT : ''].filter(Boolean).join(' ') };
   }
   return result;
 }
@@ -301,12 +332,14 @@ export async function saveStep(env, s, typed, ctx) {
 export async function forgetStep(env, s) {
   // Whop is told to stop sending alerts while we still hold the key that can say so.
   if (s.id === 'whop') await unlistenWhop(env);
+  const linkLeft = s.id === 'stripe' ? !(await dropWebhook(env)) : false;
   for (const f of s.fields) await forgetSecret(env, f.name);
   await mark(env, s.id, false);
   if (s.id === 'stripe') await forgetSecret(env, 'stripe_webhook');
   if (s.id === 'resend') await mark(env, 'domain', false);
   if (s.id === 'shopify') await resetSync(env);
   if (s.id === 'whop') await resetWhopSync(env);
+  return { linkLeft };
 }
 
 export const stripeMode = async (env) => {

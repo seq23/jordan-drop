@@ -4,31 +4,49 @@ import assert from 'node:assert/strict';
 import { canReview, submitReview, markFriend, reviewsFor, searchSummary, summary } from '../src/lib/reviews.js';
 import { parseList, buildText, CLOSER, MAX_TEXT } from '../src/lib/friends.js';
 import { makeShop } from './harness.js';
+import { makeLink } from '../src/lib/security.js';
 
-const setup = (over = {}) => ({ start: 'start-code', passcode: 'blush-123', again: 'blush-123', ...over });
+const setup = (key, over = {}) => ({ key, email: 'owner@example.com', passcode: 'blush-123', again: 'blush-123', ...over });
 const signedIn = (r) => (r.headers.get('set-cookie') || '').includes('=');
+const passcodes = (shop) => shop.rows("SELECT * FROM settings WHERE k = 'passcode_hash'").length;
 
-test('the first passcode needs the start code, six characters and a match', async () => {
-  for (const [over, status] of [[{ start: 'guess' }, 403], [{ passcode: 'abc', again: 'abc' }, 400], [{ again: 'other-123' }, 400]]) {
-    const shop = makeShop();
-    const r = await shop.req('/admin/setup', { form: setup(over), anon: true });
+test('only a live setup link claims the shop, once', async () => {
+  const shop = makeShop();
+  for (const [key, status] of [['', 200], ['0'.repeat(64), 410], [await makeLink(shop.env, 'reset'), 410]]) {
+    const r = await shop.req('/admin/setup', { form: setup(key), anon: true });
     assert.equal(r.status, status);
     assert.equal(signedIn(r), false);
-    assert.equal(shop.rows("SELECT * FROM settings WHERE k = 'passcode'").length, 0);
+    assert.equal(passcodes(shop), 0);
   }
+  const key = await makeLink(shop.env, 'setup');
+  assert.equal(shop.rows('SELECT * FROM links WHERE token_hash = ?', key).length, 0, 'the raw key is not stored');
+  // Opening the link (a mail scanner does that too) does not use it up.
+  assert.equal((await shop.req(`/admin/setup?key=${key}`, { anon: true })).status, 200);
+  const made = await shop.req('/admin/setup', { form: setup(key), anon: true });
+  assert.equal(made.location, '/admin/start?m=welcome');
+  assert.equal(signedIn(made), true);
+  assert.equal(shop.rows("SELECT v FROM settings WHERE k = 'owner_email'")[0].v, 'owner@example.com');
+  shop.env.DB.raw.exec("DELETE FROM settings WHERE k = 'passcode_hash'");
+  assert.equal((await shop.req('/admin/setup', { form: setup(key), anon: true })).status, 410, 'used once');
 });
 
-test('with no start code set, nobody can claim the shop', async () => {
-  const shop = makeShop({ FIRST_PASSCODE: '' });
-  const r = await shop.req('/admin/setup', { form: setup({ start: '' }), anon: true });
-  assert.equal(r.status, 503);
-  assert.equal(signedIn(r), false);
+test('a setup link dies after 72 hours, and a slip does not use it up', async () => {
+  const shop = makeShop();
+  const key = await makeLink(shop.env, 'setup');
+  const [{ expires_at: until }] = shop.rows('SELECT expires_at FROM links');
+  assert.ok(Math.abs(until - Date.now() - 72 * 3600000) < 60000);
+  for (const over of [{ passcode: 'abc', again: 'abc' }, { again: 'other-123' }, { email: 'nope' }]) {
+    assert.equal((await shop.req('/admin/setup', { form: setup(key, over), anon: true })).status, 400);
+  }
+  shop.env.DB.raw.exec('UPDATE links SET expires_at = 1');
+  assert.equal((await shop.req('/admin/setup', { form: setup(key), anon: true })).status, 410);
+  assert.equal(passcodes(shop), 0);
 });
 
 test('once a passcode exists, setup cannot replace it and a wrong passcode stays out', async () => {
   const shop = makeShop();
   await shop.signIn();
-  const again = await shop.req('/admin/setup', { form: setup({ passcode: 'taken-over', again: 'taken-over' }), anon: true });
+  const again = await shop.req('/admin/setup', { form: setup(await makeLink(shop.env, 'setup'), { passcode: 'taken-over', again: 'taken-over' }), anon: true });
   assert.equal(again.location, '/admin/login');
   assert.equal(signedIn(again), false);
   const wrong = await shop.req('/admin/login', { form: { passcode: 'taken-over' }, anon: true });
@@ -43,8 +61,9 @@ test('guessing the passcode is stopped after five tries', async () => {
   const shop = makeShop();
   await shop.signIn();
   let last;
-  // Setting up used one of the five.
-  for (let i = 0; i < 5; i += 1) last = await shop.req('/admin/login', { form: { passcode: `nope-${i}` }, anon: true });
+  const seen = [];
+  for (let i = 0; i < 6; i += 1) { last = await shop.req('/admin/login', { form: { passcode: `nope-${i}` }, anon: true }); seen.push(last.status); }
+  assert.deepEqual(seen, [403, 403, 403, 403, 403, 429]);
   assert.equal(last.status, 429);
   const right = await shop.req('/admin/login', { form: { passcode: 'blush-123' }, anon: true });
   assert.equal(right.status, 429);

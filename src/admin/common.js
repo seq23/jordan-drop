@@ -16,7 +16,13 @@ export const FLASH = {
   done: 'Nice. That step is done.', forgot: 'Removed.',
   refunded: 'Money sent back.', delayed: 'New date saved. Now send her the message below.',
   welcome: 'You are in. Start at the top of this list.', passcode: 'Passcode changed.',
+  linkleft: 'Removed. The order link may still be in Stripe. Delete it at dashboard.stripe.com/webhooks.',
 };
+
+// Whether a sale today would move real money. Only a saved live key says it would.
+export const moneyBadge = (ctx) => (ctx.mode === 'live'
+  ? html`<span class="pill good">Live: real money goes to your Stripe</span>`
+  : html`<span class="pill pink">Practice (no real money)</span>`);
 
 export const go = (path, key) => redirect(key ? `${path}${path.includes('?') ? '&' : '?'}m=${key}` : path);
 
@@ -91,7 +97,7 @@ ${order?.phone && msg.tab === 'customers' ? html`<a class="btn quiet" href="${sm
 }
 
 // Her photos only. The type is read from the file itself, not from what the phone says it is.
-export async function saveImage(env, file) {
+export async function saveImage(env, file, { name = '', only = '' } = {}) {
   if (!file || typeof file === 'string' || !file.size) return { ok: true, key: '' };
   if (file.size > 5 * 1024 * 1024) return { ok: false, why: 'That photo is too big. Use one under 5 MB.' };
   const bytes = new Uint8Array(await file.arrayBuffer());
@@ -99,8 +105,8 @@ export async function saveImage(env, file) {
   const kind = head.startsWith('ffd8ff') ? ['jpg', 'image/jpeg']
     : head.startsWith('89504e470d0a1a0a') ? ['png', 'image/png']
     : head.startsWith('52494646') && head.slice(16) === '57454250' ? ['webp', 'image/webp'] : null;
-  if (!kind) return { ok: false, why: 'Use a JPG, PNG or WebP photo.' };
-  const key = `${randomHex(12)}.${kind[0]}`;
+  if (!kind || (only && kind[0] !== only)) return { ok: false, why: 'Use a JPG, PNG or WebP photo.' };
+  const key = name || `${randomHex(12)}.${kind[0]}`;
   await env.MEDIA.put(key, bytes, { httpMetadata: { contentType: kind[1] } });
   return { ok: true, key };
 }
