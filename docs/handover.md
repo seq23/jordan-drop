@@ -1,0 +1,52 @@
+# Handing the shop to its owner
+
+The shop was tried with the builder's own practice keys. These steps take them out before the owner gets in.
+Run the commands from this folder, signed in to the Cloudflare account that runs the shop (`npx wrangler login`).
+
+## 1. Remove the connections in the admin
+
+Sign in, open `/admin/connections` and press **Remove** on every service that was tried.
+Do this first: Remove for Stripe and Whop also deletes the order link the shop made in that account,
+and the shop cannot do that once the key is gone.
+
+In Stripe, Whop, Shopify, Postiz, CJ, Resend, Meta and TikTok, delete any practice key or app made for the trial.
+
+## 2. Look, then remove
+
+```
+node scripts/handover.mjs --remote
+node scripts/handover.mjs --remote --wipe --also friends,drop-list,expenses,details
+```
+
+The first line changes nothing. It lists what is there.
+Leave a name out of `--also` to keep it. `details` is the shop email, mailing address, state and photo.
+
+Always removed: practice orders, reviews and emails, every saved key, every sign-in, the passcode and login email,
+setup and reset links, ads, and the Shopify and Whop links on products. The Stripe secrets on the Worker are deleted
+and a new `ENCRYPTION_KEY` is set. Products stay.
+
+If the shop has even one real order it stops and removes nothing. If it says `NOT FINISHED` or `STOPPED`,
+fix what it names and run it again. It is safe to run twice.
+
+## 3. Send the setup link
+
+```
+node scripts/handover.mjs --remote --link --url https://<the shop address>
+```
+
+This prints a link that works once, for 72 hours. Put it in place of `{{SETUP_LINK}}` in
+[welcome-email.md](welcome-email.md) and send that to the owner only.
+Run the same line again for a new link. If the owner already has a passcode, it prints a reset link that lasts 1 hour.
+
+## If the owner connects Whop
+
+The Whop card asks for an "Admin" key. To give the key less, these are the permissions Whop's API
+(`https://api.whop.com/api/v1/openapi.json`) names for the calls the shop makes:
+`access_pass:create`, `access_pass:update`, `plan:create`, `plan:update`, `developer:manage_webhook`,
+`payment:basic:read`, `member:basic:read`, `shipment:create`. This narrower key has not been tried on a real account.
+
+## What does not change
+
+The shop still runs in the builder's Cloudflare account. Moving it to the owner's own account is a separate job.
+
+Without `--remote`, the script works on the local copy of the database on your computer.

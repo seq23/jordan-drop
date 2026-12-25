@@ -21,7 +21,7 @@ npm test
 
    | Name | What it is for |
    | --- | --- |
-   | `ENCRYPTION_KEY` | Locks the keys the owner pastes in. A long random string. Do not change it later. |
+   | `ENCRYPTION_KEY` | Locks the keys the owner pastes in. A long random string. Do not change it later, except at [handover](docs/handover.md). |
    | `STRIPE_SECRET_KEY` | A Stripe test key to begin with. The owner's own key replaces it. |
    | `STRIPE_WEBHOOK_SECRET` | Optional. The Set up page makes this for the owner's key. |
    | `HEALTH_KEY` | Sent as `x-health-key` to `/api/health/checkout` for the full checkout check. |
