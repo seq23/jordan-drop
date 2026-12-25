@@ -5,6 +5,7 @@ import { saveSecret, readSecret, secretHint, forgetSecret, setPasscode, checkPas
 import { MIN_PASSCODE, EMAIL } from './door.js';
 import { accounts, saveStep, testStep, forgetStep, dropWebhook, step, CHECKED } from '../lib/providers.js';
 import { view, go, post, setupSteps, saveImage, moneyBadge } from './common.js';
+import { emailReady } from '../lib/email.js';
 
 const TOO_MANY = 'Too many tests. Wait 15 minutes.';
 
@@ -22,6 +23,32 @@ ${s.links ? html`<p>${s.links.map(([href, label]) => html`<a class="btn quiet" h
 ${s.to ? html`<p><a class="btn" href="${s.to[0]}">${s.to[1]}</a></p>` : ''}
 ${s.manual ? post(ctx, '/admin/start/mark', s.done ? 'Not done yet' : 'I did this', { fields: { step: s.id, done: s.done ? '' : '1' }, quiet: s.done }) : ''}
 </details>`;
+
+// The same five steps as the welcome email, with the links that do them.
+const GUIDE = [
+  ['Make your passcode', 'You did this one. Keep your email right in Settings. It is where a new passcode link goes.', '/admin/settings', 'Open Settings'],
+  ['Connect your own Stripe', 'Stripe takes the card payments. Make your own Stripe account, copy your secret key and paste it into your shop. Until you do this, no one can be charged. When your shop says "Live: real money goes to your Stripe", you are on.', '/admin/start?open=stripe', 'Connect Stripe'],
+  ['Add your shop email and mailing address', 'Buyers need a way to reach you. Both show on your Contact page.', '/admin/settings', 'Add them'],
+  ['Publish your first product', 'The kits on your shop now are samples. Find one in Research and make it yours.', '/admin/research', 'Find a product'],
+  ['Order one box, then tell 3 friends', 'Order one box for yourself and check it. Then text 3 friends your link.', '/admin/friends', 'Write the texts'],
+];
+
+async function guide(ctx) {
+  const canMail = await emailReady(ctx.env).catch(() => null);
+  return view(ctx, { title: 'Set up guide', active: '/admin/guide', body: html`<h1>Set up guide</h1>
+<p>${moneyBadge(ctx)}</p>
+<p>Do these 5 steps in order. You can stop and come back any time.</p>
+${GUIDE.map(([title, why, href, label], i) => html`<section class="card"><h2><span class="pill pink">${i + 1}</span> ${title}</h2>
+<p>${why}</p><p><a class="btn quiet" href="${href}">${label}</a></p></section>`)}
+<h2>Good to know</h2>
+<section class="card">
+<p>Stripe keeps 2.9% plus 30 cents of each US card sale. Stripe has no monthly fee.</p>
+<p>Your first payout usually takes 7 to 14 days. Add your bank in <a href="https://dashboard.stripe.com/settings/money-management" target="_blank" rel="noopener">your Stripe payout settings</a>.</p>
+<p>Your Stripe secret key is yours alone. Paste it only into your own shop. Never email or text it to anyone.</p>
+${canMail ? html`<p data-reset="on">Forgot your passcode? Tap "Forgot passcode?" on the sign in page. A link comes to your email.</p>`
+    : html`<p data-reset="off">Forgot your passcode? This shop cannot send that email yet. It starts working after Resend and your own web address are connected. Until then, reply to your welcome email and ask for a new link.</p>`}
+</section>` });
+}
 
 const tried = (result) => (result ? html`<p class="flash${result.ok ? '' : ' bad'}" role="status">${result.say}</p>` : '');
 const actions = (ctx, id) => html`<div class="row">${post(ctx, `/admin/connections/test#${id}`, 'Test again', { fields: { what: id }, quiet: true })}
@@ -196,6 +223,7 @@ async function connections(ctx) {
   const list = await accounts(ctx.env);
   return view(ctx, { title: 'Connections', active: '/admin/connections', body: html`<h1>Connections</h1>
 <p>This shows what your shop is linked to. Open Set up to link more.</p>
+<p><a href="/admin/guide">Read the Set up guide</a></p>
 ${list.map((a) => html`<section class="card"><h2>${a.title}</h2>
 <p>${a.done ? html`<span class="pill good">Connected</span>` : html`<span class="tag">Not connected yet</span>`}</p>
 ${a.id === 'stripe' ? html`<p>${moneyBadge(ctx)}</p>` : ''}
@@ -250,6 +278,7 @@ export async function setupRoutes(ctx) {
   const [page, action] = ctx.seg;
   const posting = ctx.req.method === 'POST';
   if (page === 'more' && !action) return more(ctx);
+  if (page === 'guide' && !action) return guide(ctx);
   if (page === 'start') {
     if (posting && action === 'mark' && ctx.form.get('step') === 'box') {
       await setSetting(ctx.env, 'step_box', ctx.form.get('done') ? '1' : '');

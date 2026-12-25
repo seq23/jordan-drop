@@ -63,7 +63,7 @@ async function home(ctx) {
   return view(ctx, { title: 'Home', active: '/admin', body: html`
 <h1>Hi, ${settings.owner_name}</h1><p>${health}</p>
 <p>${moneyBadge(ctx)}</p>
-${need.length ? html`<a class="card todo" href="/admin/start">Set up your shop: ${list.filter((a) => a.done).length} of ${list.length} accounts connected</a>` : ''}
+${need.length ? html`<a class="card todo" href="/admin/start">Set up your shop: ${list.filter((a) => a.done).length} of ${list.length} accounts connected</a><p><a href="/admin/guide">New here? Read the Set up guide</a></p>` : ''}
 <div class="tiles">
 <a class="tile" href="/admin/money"><span>Sales today</span><b>${usd(sales)}</b>${split.length ? html`<small>${split.map(([name, cents]) => `${usd(cents)} from ${name}`).join(', ')}</small>` : ''}</a>
 <a class="tile" href="/admin/money"><span>Profit this week</span><b>${usd(week)}</b></a>

@@ -3,10 +3,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { makeShop } from './harness.js';
+import { saveSecret } from '../src/lib/security.js';
 import { LEGAL_PATHS } from '../src/pages/legal.js';
 
 const ADMIN = ['/admin', '/admin/research', '/admin/products', '/admin/orders', '/admin/messages',
-  '/admin/friends', '/admin/reviews', '/admin/suppliers', '/admin/connections', '/admin/money', '/admin/settings', '/admin/start', '/admin/more'];
+  '/admin/friends', '/admin/reviews', '/admin/suppliers', '/admin/connections', '/admin/money', '/admin/settings', '/admin/start', '/admin/more', '/admin/guide'];
 const SHOP = ['/', '/p/outside-box', '/bag', '/links', ...LEGAL_PATHS.map((p) => '/' + p)];
 
 test('every shop page draws', async () => {
@@ -53,4 +54,31 @@ test('the product page is one picture and one column of words', async () => {
 test('the bottom bar gives each label the room it needs, so five fit on a 320 px phone', () => {
   const css = readFileSync(new URL('../public/style.css', import.meta.url), 'utf8');
   assert.match(css.match(/^\.tabs\{[^}]*\}/m)[0], /grid-template-columns:repeat\(5,auto\)/);
+});
+
+test('the Set up guide is linked from Home, More and Connections, and every link in it opens', async () => {
+  const shop = makeShop();
+  await shop.signIn();
+  for (const path of ['/admin', '/admin/more', '/admin/connections']) {
+    assert.match((await shop.req(path)).text, /<main>[\s\S]*href="\/admin\/guide"/, path);
+  }
+  const guide = (await shop.req('/admin/guide')).text;
+  const main = guide.slice(guide.indexOf('<main>'));
+  const links = [...main.matchAll(/href="(\/admin[^"]*)"/g)].map((m) => m[1]);
+  for (const want of ['/admin/start?open=stripe', '/admin/settings', '/admin/research', '/admin/friends']) assert.ok(links.includes(want), want);
+  for (const path of links) assert.equal((await shop.req(path)).status, 200, path);
+});
+
+test('the guide only promises a reset email when the shop can send one', async () => {
+  const shop = makeShop();
+  await shop.signIn();
+  assert.match((await shop.req('/admin/guide')).text, /data-reset="off"/);
+  await saveSecret(shop.env, 'resend_key', 're_test_guide');
+  await saveSecret(shop.env, 'email_from', 'DOLLED <shop@example.com>');
+  assert.match((await shop.req('/admin/guide')).text, /data-reset="on"/);
+});
+
+test('the welcome email has exactly one place for her setup link', () => {
+  const mail = readFileSync(new URL('../docs/welcome-email.md', import.meta.url), 'utf8');
+  assert.equal(mail.split('{{SETUP_LINK}}').length - 1, 1);
 });
