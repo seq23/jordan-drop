@@ -90,7 +90,9 @@
         { "go": "/admin/tiktok" },
         { "see": "Sell on TikTok Shop" },
         { "go": "/admin/drop" },
-        { "see": "This app never sends texts." }
+        { "see": "This app never sends texts." },
+        { "go": "/admin/ads" },
+        { "see": "Ads you make from here start switched off." }
       ]
     }
   ]
