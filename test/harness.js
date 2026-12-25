@@ -31,6 +31,7 @@ export function makeShop(extra = {}) {
     DB: d1(),
     MEDIA: {
       async put(k, v, o) { media.set(k, { v, o }); },
+      async head(k) { return media.has(k) ? {} : null; },
       async get(k) { const f = media.get(k); return f ? { body: f.v, httpMetadata: f.o.httpMetadata, httpEtag: '"x"', writeHttpMetadata() {} } : null; },
     },
     AI: { async run() { throw new Error('no AI in tests'); } },

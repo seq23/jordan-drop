@@ -44,8 +44,6 @@ export async function makeWebhook(env, key, origin) {
 
 const hookOn = async (env) => !!(env.STRIPE_WEBHOOK_SECRET || (await secretHint(env, 'stripe_webhook')));
 
-const NOT_USED_YET = 'Your shop does not use this yet. We keep it locked up for when it can.';
-
 export const STEPS = [
   {
     id: 'stripe', name: 'Stripe', title: 'Stripe: get paid',
@@ -129,21 +127,24 @@ export const STEPS = [
     id: 'meta', name: 'Meta', title: 'Meta: ads on Instagram and Facebook', optional: true,
     why: 'This lets you run ads and see which ads make sales.',
     cost: 'Free to set up. You only pay for ads you turn on.',
-    links: [['https://business.facebook.com', 'Make a business account'], ['https://business.facebook.com/events_manager2', 'Events Manager'], ['https://developers.facebook.com/apps', 'Make an app'], ['https://business.facebook.com/settings/system-users', 'System users page']],
-    how: ['Make a business account. Add an ad account. Copy its number.', 'In Events Manager, press "Connect data", pick "Web", then "Create pixel". Copy the pixel number.', 'On the app page, press "Create app" and follow the steps.', 'On the system users page, add a user with the "Admin" role. Press "Add assets" and give it your ad account and pixel.', 'Press "Generate new token". Pick your app. Check "ads_management" and "business_management". Copy the key.', 'Paste all three below.'],
-    see: 'A long box of letters and numbers that shows one time. The ad account and pixel numbers are only digits.',
+    links: [['https://business.facebook.com', 'Make a business account'], ['https://business.facebook.com/events_manager2', 'Events Manager'], ['https://developers.facebook.com/apps', 'Make an app'], ['https://business.facebook.com/settings/system-users', 'System users page'], ['https://business.facebook.com/settings/pages', 'Your Facebook Pages']],
+    how: ['Make a business account. Add an ad account. Copy its number.', 'Make a Facebook Page for your shop if you have none. Copy its page number from the "About" part of the Page.', 'In Events Manager, press "Connect data", pick "Web", then "Create pixel". Copy the pixel number.', 'On the app page, press "Create app" and follow the steps.', 'On the system users page, add a user with the "Admin" role. Press "Add assets" and give it your ad account, pixel, and Page.', 'Press "Generate new token". Pick your app. Check "ads_management", "business_management", "pages_manage_ads", "pages_show_list", and "pages_read_engagement". Copy the key.', 'Paste all four below.'],
+    see: 'A long box of letters and numbers that shows one time. The other three numbers are only digits.',
     fields: [
       { name: 'meta_token', label: 'Meta key (Meta calls it "access token")', kind: 'secret', pattern: /^[A-Za-z0-9_-]{20,600}$/, wrong: 'That does not look like a Meta key. Copy the whole long box.' },
       { name: 'meta_ad_account', label: 'Ad account number', kind: 'text', pattern: /^(act_)?\d{5,20}$/, wrong: 'The ad account number is only digits.' },
       { name: 'meta_pixel', label: 'Pixel number', kind: 'text', pattern: /^\d{5,20}$/, wrong: 'The pixel number is only digits.' },
+      { name: 'meta_page', label: 'Facebook Page number', kind: 'text', pattern: /^\d{5,20}$/, wrong: 'The Page number is only digits.' },
     ],
-    note: `${NOT_USED_YET} Meta checks new apps before they can run live ads. This can take days or weeks, so start early.`,
+    note: 'Your shop only makes ads that are turned off. Meta checks new apps before they can run live ads. This can take days or weeks, so start early.',
     async test(env, v) {
       const t = encodeURIComponent(v.meta_token);
       const account = await ask(`https://graph.facebook.com/v27.0/act_${v.meta_ad_account.replace(/^act_/, '')}?fields=name,account_status&access_token=${t}`);
       if (account.status !== 200 || !account.data?.id) return refused('Meta', account.status);
       const pixel = await ask(`https://graph.facebook.com/v27.0/${v.meta_pixel}?fields=name&access_token=${t}`);
       if (pixel.status !== 200 || !pixel.data?.id) return no('Meta took your key but not your pixel number. Copy it again from Events Manager.');
+      const page = await ask(`https://graph.facebook.com/v27.0/${v.meta_page}?fields=name&access_token=${t}`);
+      if (page.status !== 200 || !page.data?.id) return no('Meta took your key but not your Page number. Check that your key can use the Page.');
       return yes('Meta works.');
     },
   },
@@ -159,7 +160,7 @@ export const STEPS = [
       { name: 'tiktok_advertiser', label: 'Advertiser ID', kind: 'text', pattern: /^\d{5,30}$/, wrong: 'The advertiser ID is only digits.' },
       { name: 'tiktok_pixel', label: 'Pixel ID', kind: 'text', pattern: /^[A-Za-z0-9]{10,40}$/, wrong: 'The pixel ID is only letters and digits.' },
     ],
-    note: NOT_USED_YET,
+    note: 'Your shop only makes TikTok ads that are turned off.',
     async test(env, v) {
       const ids = encodeURIComponent(JSON.stringify([v.tiktok_advertiser]));
       const r = await ask(`https://business-api.tiktok.com/open_api/v1.3/advertiser/info/?advertiser_ids=${ids}`, { headers: { 'Access-Token': v.tiktok_token } });
@@ -174,7 +175,6 @@ export const STEPS = [
     how: ['Make an account.', 'Connect your TikTok and Instagram inside Postiz.', 'Open "Settings", then "Developers", then "Public API".', 'Copy the key and paste it below.'],
     see: 'A box named "Public API" with a long key and a copy button.',
     fields: [{ name: 'postiz_key', label: 'Postiz key', kind: 'secret', pattern: /^[^\s<>"]{16,300}$/, wrong: 'That does not look like a Postiz key. Copy the whole key.' }],
-    note: NOT_USED_YET,
     async test(env, v) {
       const r = await ask('https://api.postiz.com/public/v1/integrations', { headers: { authorization: v.postiz_key } });
       return r.status === 200 && Array.isArray(r.data) ? yes('Postiz works.') : refused('Postiz', r.status);

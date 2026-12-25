@@ -12,7 +12,7 @@ const typed = {
   resend: { resend_key: 're_abcdefgh1' },
   domain: { email_from: 'hello@example.com' },
   cj: { cj_key: 'cj-key-abcdefgh' },
-  meta: { meta_token: 'm'.repeat(30), meta_ad_account: 'act_123456', meta_pixel: '654321' },
+  meta: { meta_token: 'm'.repeat(30), meta_ad_account: 'act_123456', meta_pixel: '654321', meta_page: '777777' },
   tiktok: { tiktok_token: 't'.repeat(30), tiktok_advertiser: '123456', tiktok_pixel: 'ABCDEFGHIJ12' },
   postiz: { postiz_key: 'p'.repeat(20) },
   shopify: { shopify_shop: 'night-shop.myshopify.com', shopify_client_id: 'a'.repeat(32), shopify_secret: 'shpss_' + 'b'.repeat(30) },
