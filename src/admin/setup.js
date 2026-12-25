@@ -3,8 +3,8 @@ import { html, raw, setSetting, clip } from '../lib/core.js';
 import { MORE, hidden } from '../pages/layout.js';
 import { saveSecret, readSecret, secretHint, forgetSecret, setPasscode, checkPasscode, startSession, allow, clearLinks } from '../lib/security.js';
 import { MIN_PASSCODE, EMAIL } from './door.js';
-import { accounts, saveStep, testStep, forgetStep, step, CHECKED } from '../lib/providers.js';
-import { view, go, post, setupSteps, saveImage } from './common.js';
+import { accounts, saveStep, testStep, forgetStep, dropWebhook, step, CHECKED } from '../lib/providers.js';
+import { view, go, post, setupSteps, saveImage, moneyBadge } from './common.js';
 
 const TOO_MANY = 'Too many tests. Wait 15 minutes.';
 
@@ -42,7 +42,7 @@ function orderLink(ctx, hint) {
   return html`<p class="hint">We also set up the order link with Stripe for you. It is ${on ? 'on' : 'off'}.</p>
 <details><summary>Set up the order link by hand</summary>
 <p>Only do this if the line above says it is off.</p>
-<p><a href="https://dashboard.stripe.com/test/webhooks" target="_blank" rel="noopener">Open the Stripe page for this</a></p>
+<p><a href="https://dashboard.stripe.com/webhooks" target="_blank" rel="noopener">Open the Stripe page for this</a></p>
 <p>Add this web address: <span id="hookurl">${ctx.origin}/stripe/webhook</span></p>
 <p>Pick "checkout.session.completed" and "checkout.session.async_payment_succeeded". Then copy the "Signing secret".</p>
 <form method="post" action="/admin/connections/save#stripe">${hidden(ctx.session.csrf)}<input type="hidden" name="what" value="webhook">
@@ -82,7 +82,8 @@ async function start(ctx, { open, result, flash, bad, status } = {}) {
   const openId = open || ctx.url.searchParams.get('open') || nextAccount?.id;
   const stripeExtra = async (s) => {
     const practice = !s.hints[0] && ctx.env.STRIPE_SECRET_KEY;
-    return html`${practice ? html`<p class="hint">Your shop is using a practice key now. No real money moves. Paste your own to get paid.</p>` : ''}
+    return html`<p>${moneyBadge(ctx)}</p>
+${practice ? html`<p class="hint">Your shop is using a practice key now. No real money moves. Paste your own to get paid.</p>` : ''}
 ${orderLink(ctx, await secretHint(ctx.env, 'stripe_webhook'))}`;
   };
   const cards = [];
@@ -197,6 +198,7 @@ async function connections(ctx) {
 <p>This shows what your shop is linked to. Open Set up to link more.</p>
 ${list.map((a) => html`<section class="card"><h2>${a.title}</h2>
 <p>${a.done ? html`<span class="pill good">Connected</span>` : html`<span class="tag">Not connected yet</span>`}</p>
+${a.id === 'stripe' ? html`<p>${moneyBadge(ctx)}</p>` : ''}
 <p><a class="btn quiet" href="/admin/start?open=${a.id}#${a.id}">Set up</a></p>
 ${a.saved ? actions(ctx, a.id) : ''}</section>`)}` });
 }
@@ -209,6 +211,8 @@ async function saveKeys(ctx) {
     const secret = clip(form.get('stripe_webhook'), 300);
     if (!/^whsec_[A-Za-z0-9]{8,}$/.test(secret)) return start(ctx, { open: 'stripe', result: { ok: false, say: 'That does not look like a signing secret. It starts with whsec_.' } });
     await saveSecret(env, 'stripe_webhook', secret);
+    // Her own link now, so ours is no longer the one in use: removing Stripe will ask her to delete it.
+    await setSetting(env, 'stripe_webhook_id', '');
     return go('/admin/start?open=stripe', 'saved');
   }
   const s = step(what);
@@ -234,9 +238,12 @@ async function testKey(ctx) {
 async function forget(ctx) {
   const what = String(ctx.form.get('what') || '');
   const s = step(what);
-  if (what === 'webhook') await forgetSecret(ctx.env, 'stripe_webhook');
-  else if (s) await forgetStep(ctx.env, s);
-  return go(s ? `/admin/start?open=${s.id}` : '/admin/start', 'forgot');
+  let linkLeft = false;
+  if (what === 'webhook') {
+    linkLeft = !(await dropWebhook(ctx.env));
+    await forgetSecret(ctx.env, 'stripe_webhook');
+  } else if (s) ({ linkLeft = false } = (await forgetStep(ctx.env, s)) || {});
+  return go(s ? `/admin/start?open=${s.id}` : '/admin/start', linkLeft ? 'linkleft' : 'forgot');
 }
 
 export async function setupRoutes(ctx) {

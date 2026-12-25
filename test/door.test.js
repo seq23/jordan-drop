@@ -68,6 +68,15 @@ test('a reset link works once, within an hour, and signs every phone out', async
   assert.equal(sent.at(-1).text.includes('key='), false);
 });
 
+test('two saves at the same moment with one reset link: only one of them works', async (t) => {
+  const { shop, sent } = await mailShop(t);
+  await ask(shop, 'owner@example.com');
+  const key = keyIn(sent[0]);
+  const save = (passcode) => shop.req('/admin/reset', { form: { key, passcode, again: passcode }, anon: true });
+  const both = await Promise.all([save('first-pass'), save('other-pass')]);
+  assert.deepEqual(both.map((r) => (r.location === '/admin/login?m=reset' ? 'worked' : r.status)).sort(), [410, 'worked']);
+});
+
 test('an old or setup link cannot reset, and the pages send no address onward', async (t) => {
   const { shop, sent } = await mailShop(t);
   await ask(shop, 'owner@example.com');

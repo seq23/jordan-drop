@@ -6,7 +6,7 @@ import { door } from './door.js';
 import { usd, profit } from '../lib/money.js';
 import { paidOrders, missedNewDate } from '../lib/orders.js';
 import { accounts } from '../lib/providers.js';
-import { view, go, modeOf, counted, dayKey, needsHer, setupSteps, weekAgo } from './common.js';
+import { view, go, modeOf, moneyBadge, counted, dayKey, needsHer, setupSteps, weekAgo } from './common.js';
 import { shopRoutes } from './shop.js';
 import { talkRoutes } from './talk.js';
 import { setupRoutes } from './setup.js';
@@ -62,6 +62,7 @@ async function home(ctx) {
 
   return view(ctx, { title: 'Home', active: '/admin', body: html`
 <h1>Hi, ${settings.owner_name}</h1><p>${health}</p>
+<p>${moneyBadge(ctx)}</p>
 ${need.length ? html`<a class="card todo" href="/admin/start">Set up your shop: ${list.filter((a) => a.done).length} of ${list.length} accounts connected</a>` : ''}
 <div class="tiles">
 <a class="tile" href="/admin/money"><span>Sales today</span><b>${usd(sales)}</b>${split.length ? html`<small>${split.map(([name, cents]) => `${usd(cents)} from ${name}`).join(', ')}</small>` : ''}</a>

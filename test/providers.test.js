@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { makeShop, withFetch } from './harness.js';
-import { STEPS, step, saveStep, testStep, accounts } from '../src/lib/providers.js';
+import { STEPS, step, saveStep, testStep, forgetStep, accounts } from '../src/lib/providers.js';
 import { readSecret } from '../src/lib/security.js';
 
 const ctx = { origin: 'https://shop.example', settings: { contact_email: 'me@example.com' } };
@@ -129,4 +129,105 @@ test('Home asks for the needed accounts until they are connected, never the extr
   const after = (await shop.req('/admin')).text;
   assert.ok(after.includes('2 of 10 accounts connected'));
   assert.ok(!after.includes('?open='), 'a connected account is still on her list');
+});
+
+const KEY1 = 'sk_test_abcdefgh1';
+const KEY2 = 'sk_test_zyxwvuts2';
+const LEFT = /may still be in Stripe/;
+const deletes = (calls) => calls.filter((c) => c.method === 'DELETE').map((c) => `${new URL(c.url).pathname} ${c.headers.authorization}`);
+const connected = async () => {
+  const shop = await fresh('stripe');
+  await withFetch(good.stripe, () => saveStep(shop.env, step('stripe'), { stripe_secret: KEY1 }, ctx));
+  return shop;
+};
+// Stripe answers as usual, except to DELETE, where `say(key)` decides.
+const deleting = (say) => async (method, url, params) => (method === 'DELETE' ? { status: say(), body: {} } : good.stripe(method, url, params));
+
+test('stripe: removing her key takes the order link out of her Stripe first', async () => {
+  const shop = await connected();
+  await withFetch(good.stripe, async (calls) => {
+    assert.equal((await forgetStep(shop.env, step('stripe'))).linkLeft, false);
+    assert.deepEqual(deletes(calls), [`/v1/webhook_endpoints/we_1 Bearer ${KEY1}`]);
+  });
+  assert.equal(await readSecret(shop.env, 'stripe_secret'), '');
+  assert.equal(await readSecret(shop.env, 'stripe_webhook'), '');
+});
+
+test('stripe: a new key removes the old link with the old key', async () => {
+  const shop = await connected();
+  await withFetch(good.stripe, async (calls) => {
+    const res = await saveStep(shop.env, step('stripe'), { stripe_secret: KEY2 }, ctx);
+    assert.equal(res.ok, true, res.say);
+    assert.doesNotMatch(res.say, LEFT);
+    assert.deepEqual(deletes(calls), [`/v1/webhook_endpoints/we_1 Bearer ${KEY1}`]);
+  });
+});
+
+test('stripe: a link that could not be removed is said out loud, a link already gone is not', async () => {
+  for (const [status, left] of [[401, true], [500, true], [404, false]]) {
+    const shop = await connected();
+    await withFetch(deleting(() => status), async () => {
+      assert.equal((await forgetStep(shop.env, step('stripe'))).linkLeft, left, `remove, ${status}`);
+    });
+    const other = await connected();
+    await withFetch(deleting(() => status), async () => {
+      // 404 from the old key means gone. The new key is only trusted when it really deletes.
+      const res = await saveStep(other.env, step('stripe'), { stripe_secret: KEY2 }, ctx);
+      assert.equal(LEFT.test(res.say), left, `replace, ${status}: ${res.say}`);
+    });
+  }
+});
+
+test('stripe: when the old key is dead, the new key of the same account removes the old link', async () => {
+  const shop = await connected();
+  let tries = 0;
+  await withFetch(deleting(() => (tries++ ? 200 : 401)), async (calls) => {
+    const res = await saveStep(shop.env, step('stripe'), { stripe_secret: KEY2 }, ctx);
+    assert.doesNotMatch(res.say, LEFT);
+    assert.deepEqual(deletes(calls).map((d) => d.split(' ')[2]), [KEY1, KEY2]);
+  });
+});
+
+test('stripe: nothing is deleted when this shop never made a link', async () => {
+  const shop = makeShop({ STRIPE_SECRET_KEY: 'sk_test_x', STRIPE_WEBHOOK_SECRET: undefined });
+  await withFetch(good.stripe, async (calls) => {
+    assert.equal((await forgetStep(shop.env, step('stripe'))).linkLeft, false);
+    assert.equal(calls.length, 0);
+  });
+});
+
+test('the Remove button for a hand-pasted secret says the link is still hers to delete', async () => {
+  const shop = await connected();
+  await shop.post('/admin/connections/save', { what: 'webhook', stripe_webhook: 'whsec_pastedByHand1234' });
+  await withFetch(good.stripe, async (calls) => {
+    const res = await shop.post('/admin/connections/forget', { what: 'webhook' });
+    assert.equal(res.location, '/admin/start?m=linkleft');
+    assert.deepEqual(deletes(calls), []);
+  });
+});
+
+test('the Remove button for the secret this shop made takes its link out of Stripe', async () => {
+  const shop = await connected();
+  await withFetch(good.stripe, async (calls) => {
+    const res = await shop.post('/admin/connections/forget', { what: 'webhook' });
+    assert.equal(res.location, '/admin/start?m=forgot');
+    assert.deepEqual(deletes(calls), [`/v1/webhook_endpoints/we_1 Bearer ${KEY1}`]);
+  });
+  assert.equal(await readSecret(shop.env, 'stripe_webhook'), '');
+});
+
+test('Home, Set up and Connections say plainly whether the money is real', async () => {
+  for (const [key, words, not] of [
+    ['sk_test_x', 'Practice (no real money)', 'Live: real money'],
+    ['sk_live_not_a_real_key', 'Live: real money goes to your Stripe', 'Practice (no real money)'],
+  ]) {
+    const shop = makeShop({ STRIPE_SECRET_KEY: key });
+    await shop.signIn();
+    for (const path of ['/admin', '/admin/start', '/admin/connections']) {
+      const { text } = await shop.req(path);
+      assert.ok(text.includes(words), `${path} with ${key.slice(0, 7)} lacks ${words}`);
+      assert.ok(!text.includes(not), `${path} with ${key.slice(0, 7)} also says ${not}`);
+      assert.ok(!text.includes('dashboard.stripe.com/test/'), `${path} sends her to the practice side of Stripe`);
+    }
+  }
 });

@@ -16,7 +16,13 @@ export const FLASH = {
   done: 'Nice. That step is done.', forgot: 'Removed.',
   refunded: 'Money sent back.', delayed: 'New date saved. Now send her the message below.',
   welcome: 'You are in. Start at the top of this list.', passcode: 'Passcode changed.',
+  linkleft: 'Removed. The order link may still be in Stripe. Delete it at dashboard.stripe.com/webhooks.',
 };
+
+// Whether a sale today would move real money. Only a saved live key says it would.
+export const moneyBadge = (ctx) => (ctx.mode === 'live'
+  ? html`<span class="pill good">Live: real money goes to your Stripe</span>`
+  : html`<span class="pill pink">Practice (no real money)</span>`);
 
 export const go = (path, key) => redirect(key ? `${path}${path.includes('?') ? '&' : '?'}m=${key}` : path);
 

@@ -97,7 +97,8 @@ test('connections: each key is saved only when it looks right, tested live, and 
       assert.equal(res.status, 400);
     }
   });
-  for (const what of ['stripe', 'claude', 'resend', 'domain']) moved(await shop.post('/admin/connections/forget', { what }), `/admin/start?open=${what}&m=forgot`);
+  // The order link was pasted by hand, so only she can take it out of Stripe: Remove says so.
+  for (const what of ['stripe', 'claude', 'resend', 'domain']) moved(await shop.post('/admin/connections/forget', { what }), `/admin/start?open=${what}&m=${what === 'stripe' ? 'linkleft' : 'forgot'}`);
   for (const name of ['stripe_secret', 'stripe_webhook', 'claude_key', 'resend_key', 'email_from']) assert.equal(await readSecret(shop.env, name), '', name);
 });
 
