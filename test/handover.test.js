@@ -12,18 +12,19 @@ const counts = (shop, tables) => Object.fromEntries(tables.map((t) => [t, shop.r
 
 function worker(names, { stuck = false } = {}) {
   const have = new Set(names);
-  const put = [];
+  const puts = [];
   return {
-    have, put,
+    have, puts,
     async list() { return [...have]; },
     async remove(name) { if (!stuck) have.delete(name); },
-    async put(name, value) { put.push([name, value]); },
+    async put(name, value) { puts.push([name, value]); },
   };
 }
 
 // A shop the builder has tried: signed in, keys saved, a practice sale with its mail and review.
 async function triedShop() {
   const shop = makeShop();
+  await shop.req('/', { anon: true }); // the first visit puts the sample kits on the shelf
   await shop.signIn();
   await saveSecret(shop.env, 'stripe_secret', 'sk_test_builder0000');
   await saveSecret(shop.env, 'resend_key', 're_builder0000');
@@ -60,7 +61,7 @@ test('without --wipe it says what is there and removes nothing', async () => {
   assert.equal(r.code, 0);
   assert.deepEqual(counts(shop, [...HELD, 'settings', 'friends']), before);
   assert.deepEqual([...secrets.have], ['STRIPE_SECRET_KEY']);
-  assert.deepEqual(secrets.put, []);
+  assert.deepEqual(secrets.puts, []);
   assert.ok(r.said.includes('STRIPE_SECRET_KEY'));
 });
 
@@ -99,7 +100,7 @@ test('one real order stops it: nothing is removed anywhere', async () => {
   assert.equal(r.code, 2);
   assert.deepEqual(counts(shop, [...HELD, 'settings', 'friends']), before);
   assert.deepEqual([...secrets.have], ['STRIPE_SECRET_KEY']);
-  assert.deepEqual(secrets.put, []);
+  assert.deepEqual(secrets.puts, []);
 });
 
 test('a database that does not answer, or keeps the rows, is never reported as done', async () => {
@@ -111,7 +112,7 @@ test('a database that does not answer, or keeps the rows, is never reported as d
   const secrets = worker(['STRIPE_SECRET_KEY']);
   const r = await go(shop, ['--remote', '--wipe'], { query: deaf, secrets });
   assert.equal(r.code, 1);
-  assert.deepEqual(secrets.put, []);
+  assert.deepEqual(secrets.puts, []);
 });
 
 test('on the live shop it deletes the Stripe secrets and sets a new encryption key', async () => {
@@ -120,10 +121,10 @@ test('on the live shop it deletes the Stripe secrets and sets a new encryption k
   const r = await go(shop, ['--remote', '--wipe'], { secrets });
   assert.equal(r.code, 0);
   assert.deepEqual([...secrets.have], ['ENCRYPTION_KEY', 'HEALTH_KEY']);
-  assert.equal(secrets.put.length, 1);
-  assert.equal(secrets.put[0][0], 'ENCRYPTION_KEY');
-  assert.match(secrets.put[0][1], /^[0-9a-f]{64}$/);
-  assert.equal(r.said.includes(secrets.put[0][1]), false, 'the new key is printed');
+  assert.equal(secrets.puts.length, 1);
+  assert.equal(secrets.puts[0][0], 'ENCRYPTION_KEY');
+  assert.match(secrets.puts[0][1], /^[0-9a-f]{64}$/);
+  assert.equal(r.said.includes(secrets.puts[0][1]), false, 'the new key is printed');
 });
 
 test('a Stripe secret that will not delete means not finished', async () => {
@@ -131,7 +132,7 @@ test('a Stripe secret that will not delete means not finished', async () => {
   const secrets = worker(['STRIPE_SECRET_KEY'], { stuck: true });
   const r = await go(shop, ['--remote', '--wipe'], { secrets });
   assert.equal(r.code, 1);
-  assert.deepEqual(secrets.put, []);
+  assert.deepEqual(secrets.puts, []);
 });
 
 test('the local copy never touches the Worker secrets', async () => {
@@ -139,7 +140,7 @@ test('the local copy never touches the Worker secrets', async () => {
   const secrets = worker(['STRIPE_SECRET_KEY']);
   assert.equal((await go(shop, ['--wipe'], { secrets })).code, 0);
   assert.deepEqual([...secrets.have], ['STRIPE_SECRET_KEY']);
-  assert.deepEqual(secrets.put, []);
+  assert.deepEqual(secrets.puts, []);
 });
 
 test('--link gives a setup link the owner can use, and a reset link once there is a passcode', async () => {
