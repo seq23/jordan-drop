@@ -1,5 +1,5 @@
 :root{--bone:#f7f1ea;--card:#fffdfb;--cocoa:#3b2a22;--ink:#2c1f19;--soft:#6e5a50;--sand:#e6d6c4;--clay:#b88a72;--blush:#f2c4cc;--blushbg:#fbe6e9;--line:#e6d6c4;--btn:#3b2a22;--btnink:#fdf8f3;--good:#d9e8d2}
-@media (prefers-color-scheme:dark){:root{--bone:#1c1411;--card:#271c18;--cocoa:#f3e7dc;--ink:#f3e7dc;--soft:#c3ada1;--sand:#3a2a23;--clay:#c99b83;--blush:#e3a9b3;--blushbg:#3b2427;--line:#43322a;--btn:#f2c4cc;--btnink:#1c1411;--good:#2f4330}}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--bone:#1c1411;--card:#271c18;--cocoa:#f3e7dc;--ink:#f3e7dc;--soft:#c3ada1;--sand:#3a2a23;--clay:#c99b83;--blush:#e3a9b3;--blushbg:#3b2427;--line:#43322a;--btn:#f2c4cc;--btnink:#1c1411;--good:#2f4330}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bone);color:var(--ink);font:400 17px/1.55 "DM Sans",system-ui,sans-serif;-webkit-text-size-adjust:100%;overflow-wrap:break-word}
 h1,h2,h3,.brand{font-family:Archivo,"DM Sans",sans-serif;font-stretch:125%;font-weight:800;line-height:1.12;margin:0 0 .5em;letter-spacing:-.01em}
@@ -20,12 +20,13 @@ footer nav{display:flex;flex-wrap:wrap;justify-content:center;gap:0 18px}footer 
 button.link{background:none;border:0;color:var(--soft);min-height:44px;padding:0 4px;font-weight:500;text-decoration:underline}
 form{margin:0}
 label{display:block;font-weight:700;margin:14px 0 4px}label small,.hint{display:block;font-weight:400;color:var(--soft);font-size:.92rem}
-label.check{display:flex;gap:10px;align-items:flex-start;font-weight:400}label.check input{width:24px;height:24px;min-height:0;margin-top:2px}
+label.check{display:flex;gap:10px;align-items:flex-start;font-weight:400;min-height:44px}label.check input{width:24px;height:24px;min-height:0;margin-top:2px}
 input,textarea,select{width:100%;min-height:50px;padding:11px 14px;border-radius:14px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);font:400 16px/1.4 "DM Sans",system-ui,sans-serif}
 input+p,textarea+p,select+p{margin-top:16px}
 textarea{min-height:110px;resize:vertical}
 :focus-visible{outline:3px solid var(--clay);outline-offset:2px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:22px;padding:18px;margin:0 0 14px}
+.card>:first-child,.card>.spread:first-child>h2{margin-top:0}
 a.card{display:block;text-decoration:none}
 .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 .spread{display:flex;justify-content:space-between;gap:12px;align-items:baseline}

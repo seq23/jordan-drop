@@ -87,7 +87,7 @@ ${live.length ? html`<label for="slug">What should the link show?</label><select
 ${leftOut.length ? html`<div class="flash bad">These lines were not added. Check the number: ${leftOut.join('; ')}</div>` : ''}
 ${friends.map((f) => html`<div class="card"><div class="spread"><h2>${f.name}</h2><span class="muted">${f.phone}</span></div>
 <form method="post" action="/admin/friends/save">${hidden(ctx.session.csrf)}<input type="hidden" name="id" value="${f.id}">
-<textarea id="f${f.id}" name="message" rows="5" maxlength="${MAX_TEXT}" aria-label="Text for ${f.name}">${f.message}</textarea>
+<textarea id="f${f.id}" name="message" rows="7" maxlength="${MAX_TEXT}" aria-label="Text for ${f.name}">${f.message}</textarea>
 <p class="row"><a class="btn" href="${smsLink(f.phone, f.message)}">Text her</a> ${copyButton(`f${f.id}`)} <button class="quiet">Save changes</button></p></form>
 <div class="row">${f.texted_at ? html`<span class="pill">Sent ${fmtDate(f.texted_at)}</span>` : post(ctx, '/admin/friends/texted', 'I sent it', { fields: { id: f.id }, link: true })}${post(ctx, '/admin/friends/remove', 'Delete', { fields: { id: f.id }, link: true })}</div></div>`)}
 ${friends.length > 1 ? html`<details class="card"><summary>Copy them all</summary><textarea id="every" rows="10" readonly>${every}</textarea><p>${copyButton('every', 'Copy all')}</p></details>` : ''}
@@ -156,7 +156,7 @@ function suppliersPage(ctx) {
 <h1>Where to buy</h1>
 <p>Type what you want. Then tap a shop to search it there.</p>
 <form method="get" action="/admin/suppliers"><label for="q">What are you looking for?</label><input id="q" name="q" value="${q}" maxlength="80" placeholder="satin clutch"><p><button class="full">Make the links</button></p></form>
-${SUPPLIERS.map((s) => html`<div class="card"><div class="spread"><h2>${s.name}</h2><a href="${q ? s.search(q) : s.home}" target="_blank" rel="noopener">${q ? 'Search' : 'Open'}</a></div><p class="muted">${s.use}</p></div>`)}
+${SUPPLIERS.map((s) => html`<div class="card"><div class="spread"><h2>${s.name}</h2><a class="btn quiet" href="${q ? s.search(q) : s.home}" target="_blank" rel="noopener">${q ? 'Search' : 'Open'}</a></div><p class="muted">${s.use}</p></div>`)}
 <p class="hint">Before you sell it: order one to yourself. Skip fakes of big brands, eye makeup you cannot check, and slow shipping.</p>` });
 }
 

@@ -19,7 +19,7 @@ const stepCard = (ctx, s, n, next) => html`<details class="card"${next ? raw(' o
 <summary>${s.done ? html`<span class="pill">Done</span>` : html`<span class="pill pink">${n}</span>`} ${s.title}</summary>
 <p>${s.why}</p>
 ${s.how ? html`<ol>${s.how.map((h) => html`<li>${h}</li>`)}</ol>` : ''}
-${s.links ? html`<p>${s.links.map(([href, label]) => html`<a class="btn quiet" href="${href}" target="_blank" rel="noopener">${label}</a> `)}</p>` : ''}
+${s.links ? html`<p class="row">${s.links.map(([href, label]) => html`<a class="btn quiet" href="${href}" target="_blank" rel="noopener">${label}</a> `)}</p>` : ''}
 ${s.to ? html`<p><a class="btn" href="${s.to[0]}">${s.to[1]}</a></p>` : ''}
 ${s.manual ? post(ctx, '/admin/start/mark', s.done ? 'Not done yet' : 'I did this', { fields: { step: s.id, done: s.done ? '' : '1' }, quiet: s.done }) : ''}
 </details>`;
@@ -66,9 +66,9 @@ async function box(ctx, f, hint) {
 // Stripe tells the shop about each paid order. We set that up; this is the way to do it by hand.
 function orderLink(ctx, hint) {
   const on = !!(hint || ctx.env.STRIPE_WEBHOOK_SECRET);
-  return html`<p class="hint">We also set up the order link with Stripe for you. It is ${on ? 'on' : 'off'}.</p>
+  return html`<p class="hint">The order link tells your shop when someone pays. ${on ? 'It is on. We set it up with Stripe for you.' : 'It turns on when you save your key.'}</p>
 <details><summary>Set up the order link by hand</summary>
-<p>Only do this if the line above says it is off.</p>
+<p>Only do this if you saved your key and the line above does not say it is on.</p>
 <p><a href="https://dashboard.stripe.com/webhooks" target="_blank" rel="noopener">Open the Stripe page for this</a></p>
 <p>Add this web address: <span id="hookurl">${ctx.origin}/stripe/webhook</span></p>
 <p>Pick "checkout.session.completed" and "checkout.session.async_payment_succeeded". Then copy the "Signing secret".</p>
@@ -85,7 +85,7 @@ ${tried(result)}
 ${s.optional ? html`<p><span class="tag">You can skip this</span></p>` : ''}
 <p>${s.why}</p>
 <p><b>Cost:</b> ${s.cost} <span class="muted">(checked ${CHECKED})</span></p>
-<p>${s.links.map(([href, label]) => html`<a class="btn quiet" href="${href}" target="_blank" rel="noopener">${label}</a> `)}</p>
+<p class="row">${s.links.map(([href, label]) => html`<a class="btn quiet" href="${href}" target="_blank" rel="noopener">${label}</a> `)}</p>
 <ol>${s.how.map((h) => html`<li>${h}</li>`)}</ol>
 <p><b>You will see:</b> ${s.see}</p>
 ${s.note ? html`<p class="hint">${s.note}</p>` : ''}
