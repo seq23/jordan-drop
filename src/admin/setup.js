@@ -1,12 +1,11 @@
 // More, Set up, Settings and Connections.
 import { html, raw, setSetting, clip } from '../lib/core.js';
 import { MORE, hidden } from '../pages/layout.js';
-import { saveSecret, readSecret, secretHint, forgetSecret, setPasscode, checkPasscode, startSession, allow } from '../lib/security.js';
+import { saveSecret, readSecret, secretHint, forgetSecret, setPasscode, checkPasscode, startSession, allow, clearLinks } from '../lib/security.js';
+import { MIN_PASSCODE, EMAIL } from './door.js';
 import { accounts, saveStep, testStep, forgetStep, step, CHECKED } from '../lib/providers.js';
 import { view, go, post, setupSteps, saveImage } from './common.js';
 
-const MIN_PASSCODE = 6;
-const EMAIL = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/;
 const TOO_MANY = 'Too many tests. Wait 15 minutes.';
 
 function more(ctx) {
@@ -125,7 +124,26 @@ async function settingsPage(ctx, { flash, bad, status, values } = {}) {
 <label for="old">Passcode now</label><input id="old" name="old" type="password" autocomplete="current-password" required>
 <label for="new">New passcode</label><input id="new" name="new" type="password" autocomplete="new-password" minlength="${MIN_PASSCODE}" required>
 <label for="again">New passcode again</label><input id="again" name="again" type="password" autocomplete="new-password" minlength="${MIN_PASSCODE}" required>
-<p><button>Change it</button></p></form></details>` });
+<p><button>Change it</button></p></form></details>
+<details class="card"><summary>Change my sign-in email</summary>
+<p class="hint">A new passcode link goes here if you forget yours. Buyers never see it.</p>
+<form method="post" action="/admin/settings/email">${hidden(ctx.session.csrf)}
+<label for="owner_email">My email</label><input id="owner_email" name="owner_email" type="email" autocomplete="email" value="${s.owner_email}" maxlength="120" required>
+<label for="passcode">Passcode now</label><input id="passcode" name="passcode" type="password" autocomplete="current-password" required>
+<p><button>Save my email</button></p></form></details>` });
+}
+
+// Who can get a reset link is as important as the passcode, so it asks for it.
+async function changeEmail(ctx) {
+  const { env, form } = ctx;
+  const fail = (why, status = 400) => settingsPage(ctx, { flash: why, bad: true, status });
+  if (!(await allow(env, 'door:change', 5))) return fail('Too many tries. Wait 15 minutes, then try again.', 429);
+  if (!(await checkPasscode(env, String(form.get('passcode') || '')))) return fail('Your passcode now is not right.', 403);
+  const email = clip(form.get('owner_email'), 120);
+  if (!EMAIL.test(email)) return fail('That email does not look right.');
+  await setSetting(env, 'owner_email', email);
+  await clearLinks(env);
+  return go('/admin/settings', 'saved');
 }
 
 // Dollars as she types them, to cents. null means it is not a price.
@@ -164,6 +182,7 @@ async function changePasscode(ctx) {
   if (next.length < MIN_PASSCODE) return fail(`Use at least ${MIN_PASSCODE} letters or numbers.`);
   if (next !== String(form.get('again') || '')) return fail('The two new ones did not match.');
   await setPasscode(env, next);
+  await clearLinks(env);
   // Every phone that was signed in is signed out, except this one.
   await env.DB.prepare('DELETE FROM sessions').run();
   const cookie = await startSession(env);
@@ -234,6 +253,7 @@ export async function setupRoutes(ctx) {
   if (page === 'settings') {
     if (posting && action === 'save') return saveSettings(ctx);
     if (posting && action === 'passcode') return changePasscode(ctx);
+    if (posting && action === 'email') return changeEmail(ctx);
     return action ? null : settingsPage(ctx);
   }
   if (page === 'connections') {

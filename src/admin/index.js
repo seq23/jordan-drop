@@ -1,7 +1,8 @@
 // The admin door and Home. Every screen behind it needs her passcode.
 import { html, page, redirect, settings as loadSettings, getSetting, setSetting, all, now, DAY } from '../lib/core.js';
-import { hasPasscode, setPasscode, checkPasscode, allow, clientIp, startSession, getSession, endSession, sameOrigin, safeEqual } from '../lib/security.js';
-import { doorPage, hidden } from '../pages/layout.js';
+import { getSession, endSession, sameOrigin, safeEqual } from '../lib/security.js';
+import { hidden } from '../pages/layout.js';
+import { door } from './door.js';
 import { usd, profit } from '../lib/money.js';
 import { paidOrders, missedNewDate } from '../lib/orders.js';
 import { accounts } from '../lib/providers.js';
@@ -12,62 +13,6 @@ import { setupRoutes } from './setup.js';
 import { tiktokRoutes } from './tiktok.js';
 import { dropRoutes } from './drop.js';
 import { adsRoutes, adResults, resultLines } from './ads.js';
-
-const MIN_PASSCODE = 6;
-
-const setupDoor = (settings, { error = '', status = 200 } = {}) => doorPage({ settings, title: 'First time', status, body: html`
-<h1>Welcome, ${settings.owner_name}</h1>
-<p>Make a passcode. You will use it to open your shop's back room.</p>
-${error ? html`<p class="flash bad" role="alert">${error}</p>` : ''}
-<form method="post" action="/admin/setup">
-<label for="start">Start code <small>You got this with your shop link.</small></label>
-<input id="start" name="start" type="password" autocomplete="off" required>
-<label for="passcode">Your new passcode <small>At least ${MIN_PASSCODE} letters or numbers.</small></label>
-<input id="passcode" name="passcode" type="password" autocomplete="new-password" minlength="${MIN_PASSCODE}" required>
-<label for="again">Type it again</label>
-<input id="again" name="again" type="password" autocomplete="new-password" minlength="${MIN_PASSCODE}" required>
-<p><button class="full">Make my passcode</button></p></form>` });
-
-const loginDoor = (settings, { error = '', status = 200 } = {}) => doorPage({ settings, title: 'Sign in', status, body: html`
-<h1>Hi again</h1>
-${error ? html`<p class="flash bad" role="alert">${error}</p>` : ''}
-<form method="post" action="/admin/login">
-<label for="passcode">Your passcode</label>
-<input id="passcode" name="passcode" type="password" autocomplete="current-password" required>
-<p><button class="full">Open my shop</button></p></form>
-<p class="hint">Forgot it? Ask the person who set up your shop to reset it.</p>` });
-
-// Five tries in 15 minutes from one place, and a ceiling for everyone together.
-const mayTry = async (env, req) => (await allow(env, `door:${clientIp(req)}`, 5)) && (await allow(env, 'door:all', 60));
-const TOO_MANY = 'Too many tries. Wait 15 minutes, then try again.';
-
-async function door(req, env, path, settings) {
-  const made = await hasPasscode(env);
-  const posting = req.method === 'POST';
-  if (posting && !sameOrigin(req)) return new Response('Refused', { status: 403 });
-
-  if (!made) {
-    if (!env.FIRST_PASSCODE) return doorPage({ settings, title: 'Not ready', status: 503, body: html`<h1>Not ready yet</h1><p>The start code is missing. Ask the person who set up your shop.</p>` });
-    if (!posting || path !== '/admin/setup') return path === '/admin/setup' ? setupDoor(settings) : redirect('/admin/setup');
-    if (!(await mayTry(env, req))) return setupDoor(settings, { error: TOO_MANY, status: 429 });
-    const form = await req.formData();
-    const passcode = String(form.get('passcode') || '');
-    if (!safeEqual(String(form.get('start') || '').trim(), String(env.FIRST_PASSCODE))) return setupDoor(settings, { error: 'That start code is not right.', status: 403 });
-    if (passcode.length < MIN_PASSCODE) return setupDoor(settings, { error: `Use at least ${MIN_PASSCODE} letters or numbers.`, status: 400 });
-    if (passcode !== String(form.get('again') || '')) return setupDoor(settings, { error: 'The two did not match. Try again.', status: 400 });
-    await setPasscode(env, passcode);
-    return redirect('/admin/start?m=welcome', [await startSession(env)]);
-  }
-
-  if (path === '/admin/login' && posting) {
-    if (!(await mayTry(env, req))) return loginDoor(settings, { error: TOO_MANY, status: 429 });
-    const form = await req.formData();
-    if (!(await checkPasscode(env, String(form.get('passcode') || '')))) return loginDoor(settings, { error: 'That passcode is not right.', status: 403 });
-    return redirect('/admin', [await startSession(env)]);
-  }
-  if (path === '/admin/login') return loginDoor(settings);
-  return redirect('/admin/login');
-}
 
 const sparkline = (values) => {
   const top = Math.max(1, ...values.map(Math.abs));
@@ -134,7 +79,8 @@ export async function admin(req, env, url, exec) {
   const path = url.pathname.replace(/\/+$/, '') || '/admin';
   const settings = await loadSettings(env);
   const session = await getSession(env, req);
-  if (!session) return door(req, env, path, settings);
+  // A reset link works even on a phone that is still signed in.
+  if (!session || ['/admin/reset', '/admin/forgot'].includes(path)) return door(req, env, url, path, settings, exec);
   if (['/admin/login', '/admin/setup'].includes(path)) return redirect('/admin');
 
   const ctx = { req, env, url, path, session, settings, origin: url.origin, mode: await modeOf(env), seg: path.split('/').slice(2), form: null, exec };

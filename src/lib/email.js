@@ -13,8 +13,9 @@ export async function emailReady(env) {
 }
 
 // `from` is set only by the setup tests, which try a sender before (or without) saving it.
-export async function sendEmail(env, { to, subject, body, orderId = null, kind, from = null }) {
-  const meta = await run(env, 'INSERT INTO outbox (order_id,kind,to_email,subject,body,created_at) VALUES (?1,?2,?3,?4,?5,?6)', orderId, kind, to || '', subject, body, now());
+// `record` replaces the body in the outbox when the real one holds a one-time link.
+export async function sendEmail(env, { to, subject, body, orderId = null, kind, from = null, record = body }) {
+  const meta = await run(env, 'INSERT INTO outbox (order_id,kind,to_email,subject,body,created_at) VALUES (?1,?2,?3,?4,?5,?6)', orderId, kind, to || '', subject, record, now());
   const id = meta.last_row_id;
   let cfg;
   try {

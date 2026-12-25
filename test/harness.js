@@ -2,6 +2,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import worker from '../src/index.js';
+import { makeLink } from '../src/lib/security.js';
 
 const DIR = new URL('../migrations/', import.meta.url);
 const SCHEMA = readdirSync(DIR).filter((f) => f.endsWith('.sql')).sort().map((f) => readFileSync(new URL(f, DIR), 'utf8')).join('\n');
@@ -36,7 +37,6 @@ export function makeShop(extra = {}) {
     },
     AI: { async run() { throw new Error('no AI in tests'); } },
     ENCRYPTION_KEY: 'test-only-encryption-key',
-    FIRST_PASSCODE: 'start-code',
     ...extra,
   };
   const jar = { cookie: '', csrf: '' };
@@ -58,7 +58,8 @@ export function makeShop(extra = {}) {
   }
   // Sign in the way she does the first time, and keep the form token from a real page.
   async function signIn() {
-    await req('/admin/setup', { form: { start: env.FIRST_PASSCODE, passcode: 'blush-123', again: 'blush-123' } });
+    const key = await makeLink(env, 'setup');
+    await req('/admin/setup', { form: { key, email: 'owner@example.com', passcode: 'blush-123', again: 'blush-123' } });
     const home = await req('/admin/start');
     jar.csrf = home.text.match(/name="csrf" value="([^"]+)"/)?.[1] || '';
   }

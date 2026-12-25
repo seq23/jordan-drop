@@ -43,6 +43,19 @@ export async function allow(env, key, max, windowMs = 15 * 60000) {
 }
 export const clientIp = (req) => req.headers.get('cf-connecting-ip') || 'unknown';
 
+// One-time links: first setup (72 hours) and a new passcode (1 hour). Only the hash is kept.
+export const LINK_LIFE = { setup: 72 * 3600000, reset: 3600000 };
+export async function makeLink(env, kind) {
+  const token = randomHex(32);
+  await run(env, 'DELETE FROM links WHERE expires_at <= ?1', now());
+  await run(env, 'INSERT INTO links (token_hash, kind, expires_at) VALUES (?1, ?2, ?3)', await sha256(token), kind, now() + LINK_LIFE[kind]);
+  return token;
+}
+export const linkWorks = async (env, kind, token) => !!(await one(env, 'SELECT 1 AS ok FROM links WHERE token_hash = ?1 AND kind = ?2 AND expires_at > ?3', await sha256(token), kind, now()));
+// True once: the row is removed by the same statement that finds it.
+export const takeLink = async (env, kind, token) => !!(await one(env, 'DELETE FROM links WHERE token_hash = ?1 AND kind = ?2 AND expires_at > ?3 RETURNING kind', await sha256(token), kind, now()));
+export const clearLinks = (env) => run(env, 'DELETE FROM links');
+
 const COOKIE = '__Host-dolled';
 const LIFE = 30 * 86400000;
 export async function startSession(env) {

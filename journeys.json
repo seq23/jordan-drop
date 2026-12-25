@@ -54,19 +54,21 @@
       "must": true,
       "steps": [
         { "go": "/admin" },
+        { "see": "Open your setup link" },
+        { "go": "/admin/setup?key=journey-setup-token" },
         { "see": "Welcome, Jordan" },
-        { "fill": { "Start code": "not-the-code", "Your new passcode": "blush-123", "Type it again": "blush-123" } },
+        { "fill": { "Your email": "owner@example.com", "Your new passcode": "blush-123", "Type it again": "blush-123" } },
         { "stop_before": "Make my passcode" }
       ]
     },
     {
       "id": "jordan-sets-up",
       "site": "shop",
-      "who": "Jordan on her phone at night, making her passcode, finding her account list, locking the shop and opening it again, then finding her first paid order (a made-up TEST one from test/journey-seed.sql) and its money. A wrong key answers an error page, so test/admin_posts.test.js covers it, not this walk. Keep this journey last: it makes the passcode, and the walk above needs none. It uses the made-up local start code, so it cannot pass on the live shop.",
+      "who": "Jordan on her phone at night, opening her setup link, making her passcode, finding her account list, locking the shop and opening it again, then finding her first paid order (a made-up TEST one from test/journey-seed.sql) and its money. A wrong key answers an error page, so test/admin_posts.test.js covers it, not this walk. Keep this journey last: it makes the passcode, and the walk above needs none. It opens a made-up local setup link (test/journey-seed.sql), so it cannot pass on the live shop.",
       "must": true,
       "steps": [
-        { "go": "/admin" },
-        { "fill": { "Start code": "start-code", "Your new passcode": "blush-123", "Type it again": "blush-123" } },
+        { "go": "/admin/setup?key=journey-setup-token" },
+        { "fill": { "Your email": "owner@example.com", "Your new passcode": "blush-123", "Type it again": "blush-123" } },
         { "tap": "Make my passcode" },
         { "see": "Do these in order" },
         { "see": "Stripe: get paid" },
@@ -77,6 +79,9 @@
         { "tap": "More" },
         { "tap": "Lock my shop" },
         { "see": "Hi again" },
+        { "tap": "Forgot passcode?" },
+        { "see": "This shop cannot send email yet" },
+        { "tap": "Back to sign in" },
         { "fill": { "Your passcode": "blush-123" } },
         { "tap": "Open my shop" },
         { "see": "Today's 3 things" },
