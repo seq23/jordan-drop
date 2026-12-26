@@ -38,10 +38,10 @@ ${passcodeFields}
 
 const noLink = (settings) => door$(settings, 'First time', html`<h1>Open your setup link</h1>
 <p>Your welcome email has a setup link. Tap it to make your passcode.</p>
-<p class="hint">The link works one time, for 3 days.</p>`);
+<p class="hint">The link keeps working until you make your passcode. Tap it as often as you like.</p>`);
 
 const deadSetup = (settings) => door$(settings, 'Link ran out', html`<h1>This link does not work any more</h1>
-<p>A setup link works one time, for 3 days. Reply to your welcome email and ask for a new one.</p>`, 410);
+<p>This setup link is no longer active. If you already made your passcode, sign in. If not, reply to your welcome email and ask for a new link.</p>`, 410);
 
 const deadReset = (settings) => door$(settings, 'Link ran out', html`<h1>This link does not work any more</h1>
 <p>A reset link works one time, for 1 hour.</p>

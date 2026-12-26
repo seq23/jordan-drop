@@ -30,14 +30,16 @@ test('only a live setup link claims the shop, once', async () => {
   assert.equal((await shop.req('/admin/setup', { form: setup(key), anon: true })).status, 410, 'used once');
 });
 
-test('a setup link dies after 72 hours, and a slip does not use it up', async () => {
+test('a setup link never runs out, opens as often as she taps it, and a slip does not use it up', async () => {
   const shop = makeShop();
   const key = await makeLink(shop.env, 'setup');
   const [{ expires_at: until }] = shop.rows('SELECT expires_at FROM links');
-  assert.ok(Math.abs(until - Date.now() - 72 * 3600000) < 60000);
+  assert.ok(until - Date.now() > 50 * 365 * 86400000, 'no 3-day limit');
+  for (let i = 0; i < 5; i++) assert.equal((await shop.req(`/admin/setup?key=${key}`, { anon: true })).status, 200, 'opens every time');
   for (const over of [{ passcode: 'abc', again: 'abc' }, { again: 'other-123' }, { email: 'nope' }]) {
     assert.equal((await shop.req('/admin/setup', { form: setup(key, over), anon: true })).status, 400);
   }
+  assert.equal((await shop.req(`/admin/setup?key=${key}`, { anon: true })).status, 200, 'still opens after a slip');
   shop.env.DB.raw.exec('UPDATE links SET expires_at = 1');
   assert.equal((await shop.req('/admin/setup', { form: setup(key), anon: true })).status, 410);
   assert.equal(passcodes(shop), 0);

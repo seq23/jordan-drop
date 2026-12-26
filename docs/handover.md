@@ -34,7 +34,7 @@ fix what it names and run it again. It is safe to run twice.
 node scripts/handover.mjs --remote --link --url https://<the shop address>
 ```
 
-This prints a link that works once, for 72 hours. Put it in place of `{{SETUP_LINK}}` in
+This prints a setup link that never runs out: it opens as often as she taps it and stops once her passcode is made. Put it in place of `{{SETUP_LINK}}` in
 [welcome-email.md](welcome-email.md) and send that to the owner only.
 Run the same line again for a new link. If the owner already has a passcode, it prints a reset link that lasts 1 hour.
 
