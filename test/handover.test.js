@@ -154,7 +154,7 @@ test('--link gives a setup link the owner can use, and a reset link once there i
   const second = await go(shop, ['--link', '--url', 'https://shop.test']);
   assert.match(second.said, /https:\/\/shop\.test\/admin\/reset\?key=[0-9a-f]{64}/);
   const lives = shop.rows('SELECT kind, expires_at - ? AS ms FROM links ORDER BY expires_at DESC', Date.now());
-  assert.ok(lives.every((l) => l.ms <= (l.kind === 'reset' ? 1 : 72) * 3600000));
+  assert.ok(lives.every((l) => (l.kind === 'reset' ? l.ms <= 3600000 : l.ms > 50 * 365 * 86400000)));
 });
 
 test('an option it does not know, or a link with no address, is refused', () => {

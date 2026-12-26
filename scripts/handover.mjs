@@ -105,7 +105,7 @@ export async function handover(flags, { query, secrets, out, time = Date.now }) 
     const kind = made ? 'reset' : 'setup';
     const token = randomHex(32);
     await query(`INSERT INTO links (token_hash, kind, expires_at) VALUES ('${await sha256(token)}', '${kind}', ${time() + LINK_LIFE[kind]})`);
-    out(`${kind === 'setup' ? 'Setup' : 'Reset'} link, works once, for ${LINK_LIFE[kind] / 3600000} hour(s). Send it to the owner only:`);
+    out(`${kind === 'setup' ? 'Setup link, works until her passcode is made' : 'Reset link, works once, for 1 hour'}. Send it to the owner only:`);
     out(`${flags.url}/admin/${kind}?key=${token}`);
   }
   if (!flags.wipe) out('Nothing was removed. Add --wipe to remove what is listed.');

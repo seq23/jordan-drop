@@ -6,7 +6,7 @@ Your DOLLED shop is built. Tap your setup link to make your passcode:
 
 {{SETUP_LINK}}
 
-The link works one time, for 3 days. If it runs out, reply to this email and ask for a new one.
+The link keeps working until you make your passcode, so tap it whenever you are ready, as many times as you need.
 
 Then do these 5 steps. The Set up guide inside your shop has them too.
 

@@ -43,8 +43,10 @@ export async function allow(env, key, max, windowMs = 15 * 60000) {
 }
 export const clientIp = (req) => req.headers.get('cf-connecting-ip') || 'unknown';
 
-// One-time links: first setup (72 hours) and a new passcode (1 hour). Only the hash is kept.
-export const LINK_LIFE = { setup: 72 * 3600000, reset: 3600000 };
+// The setup link never runs out (her ruling 25 Dec 2026): it opens as often as she taps it and stops only once her
+// passcode is made. A new-passcode link lasts 1 hour. Only the hash is kept.
+export const NEVER = 100 * 365 * 86400000;
+export const LINK_LIFE = { setup: NEVER, reset: 3600000 };
 export async function makeLink(env, kind) {
   const token = randomHex(32);
   await run(env, 'DELETE FROM links WHERE expires_at <= ?1', now());
