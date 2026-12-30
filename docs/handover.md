@@ -15,7 +15,7 @@ In Stripe, Whop, Shopify, Postiz, CJ, Resend, Meta and TikTok, delete any practi
 
 ```
 node scripts/handover.mjs --remote
-node scripts/handover.mjs --remote --wipe --also friends,drop-list,expenses,details
+node scripts/handover.mjs --remote --wipe --also friends,drop-list,expenses,details --my-sign-in <the email you signed in with>
 ```
 
 The first line changes nothing. It lists what is there.
@@ -26,7 +26,9 @@ setup and reset links, ads, and the Shopify and Whop links on products. The Stri
 and a new `ENCRYPTION_KEY` is set. Products stay.
 
 The wipe stops if there is a real order or the script has already issued a handover link.
-On the live shop, it also stops if there is a pending setup link or a saved owner email.
+On the live shop, it also stops if there is a pending setup link, or if a sign-in email is saved that is not the one
+given to `--my-sign-in`. Use that option only for your own sign-in from trying the shop, never for the owner's, and only
+while no setup link has gone to the owner.
 If it says `NOT FINISHED`, resolve the reported issue before retrying. Issue the setup link after cleanup.
 
 ## 3. Send the setup link
