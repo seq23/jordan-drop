@@ -69,24 +69,23 @@ export async function handover(flags, { query, secrets, out, time = Date.now }) 
     out(`STOPPED: this shop has ${real} real order${real === 1 ? '' : 's'}. Nothing was removed.`);
     return 2;
   }
-  if (flags.wipe) {
+  // These two protect the owner of the live shop. The local copy has no owner, so a link made there never locks it.
+  if (flags.wipe && flags.remote) {
     const issued = await countOf(query, "SELECT COUNT(*) AS n FROM settings WHERE k = 'handover_link_issued'");
     // Older handovers did not leave a marker, so a pending setup link also counts as one.
-    const pending = flags.remote && await countOf(query, `SELECT COUNT(*) AS n FROM links WHERE kind = 'setup' AND expires_at > ${time()}`);
+    const pending = await countOf(query, `SELECT COUNT(*) AS n FROM links WHERE kind = 'setup' AND expires_at > ${time()}`);
     if (issued || pending) {
       out('STOPPED: a handover link already exists. Nothing was removed.');
       return 2;
     }
-    if (flags.remote) {
-      // A saved sign-in email is the owner's unless the person running this names it as their own.
-      const rows = await query("SELECT v FROM settings WHERE k = 'owner_email'");
-      if (!Array.isArray(rows)) throw new Error('The database did not answer with the sign-in email');
-      const saved = String(rows[0]?.v || '').trim().toLowerCase();
-      if (saved && saved !== flags.mine) {
-        out('STOPPED: a sign-in email is saved and may be the owner\'s. Nothing was removed.');
-        out('If it is the one you signed in with while trying the shop, and no setup link has gone to the owner, add --my-sign-in <that email>.');
-        return 2;
-      }
+    // A saved sign-in email is the owner's unless the person running this names it as their own.
+    const rows = await query("SELECT v FROM settings WHERE k = 'owner_email'");
+    if (!Array.isArray(rows)) throw new Error('The database did not answer with the sign-in email');
+    const saved = String(rows[0]?.v || '').trim().toLowerCase();
+    if (saved && saved !== flags.mine) {
+      out('STOPPED: a sign-in email is saved and may be the owner\'s. Nothing was removed.');
+      out('If it is the one you signed in with while trying the shop, and no setup link has gone to the owner, add --my-sign-in <that email>.');
+      return 2;
     }
   }
   const lines = [...ALWAYS, ...flags.also.map((n) => ALSO[n])];

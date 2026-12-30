@@ -28,6 +28,19 @@ npm test
 
 2. Run `npm run deploy`. It runs the database migrations, then deploys.
 
+## Try a change before it goes live
+
+Run `npm run preview`. It puts your change on a second Worker, `jordan-drop-preview`, and prints its `workers.dev` address. That copy has its own database (`jordan-drop-preview`) and its own picture bucket (`jordan-drop-media-preview`), so nothing you do there reaches the live shop. It has none of the live secrets, the 15-minute job does not run there, and search engines are told to leave it out. Anyone with the address can open it, and the next `npm run preview` replaces what is on it.
+
+Nothing makes a sign-in link for the preview, so try a back-room change on the copy on your computer instead. Run `npx wrangler d1 migrations apply jordan-drop --local`, then `node scripts/handover.mjs --link --url https://local`, start `npm run dev`, and open the printed link with `https://local` changed to the address `npm run dev` shows (usually `http://localhost:8787`).
+
+Do not use `wrangler versions upload` to try a change: a version runs against the live database. Version links are switched off (`preview_urls` in `wrangler.jsonc`).
+
+The top of `wrangler.jsonc` also names the preview copies (`preview_database_id`, `preview_bucket_name`), so `wrangler dev --remote` uses them too. Two things follow:
+
+- The deploy log prints the preview database's id next to `DB`. The live Worker is still bound to `database_id`.
+- `npm run dev` keeps its local data under the preview id. If a local copy you used before looks empty, run `npx wrangler d1 migrations apply jordan-drop --local`.
+
 ## Hidden from search
 
 Every page is sent with `noindex` until the variable `SHOW_IN_SEARCH` is `yes`.

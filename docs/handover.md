@@ -25,11 +25,15 @@ Always removed: practice orders, reviews and emails, every saved key, every sign
 setup and reset links, ads, and the Shopify and Whop links on products. The Stripe secrets on the Worker are deleted
 and a new `ENCRYPTION_KEY` is set. Products stay.
 
-The wipe stops if there is a real order or the script has already issued a handover link.
-On the live shop, it also stops if there is a pending setup link, or if a sign-in email is saved that is not the one
-given to `--my-sign-in`. Use that option only for your own sign-in from trying the shop, never for the owner's, and only
-while no setup link has gone to the owner.
+The wipe stops if there is a real order. On the live shop (`--remote`) it also stops if the script has already made a
+handover link there, if a setup link is still pending, or if a sign-in email is saved that is not the one given to
+`--my-sign-in`. Use that option only for your own sign-in from trying the shop, never for the owner's, and only while no
+setup link has gone to the owner. A stop for a link already made is on purpose: from then on the live shop is treated as
+the owner's, and the script will not wipe it.
 If it says `NOT FINISHED`, resolve the reported issue before retrying. Issue the setup link after cleanup.
+
+Tried a link on the copy on your computer (`--link` without `--remote`)? That never locks anything. Clear the copy with
+`node scripts/handover.mjs --wipe` and try again.
 
 ## 3. Send the setup link
 

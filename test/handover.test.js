@@ -116,6 +116,17 @@ test('issuing a setup link blocks a later wipe before there are real orders', as
   assert.deepEqual(secrets.puts, []);
 });
 
+test('a link made on the local copy never locks that copy against a wipe', async () => {
+  const shop = await triedShop();
+  const secrets = worker(['STRIPE_SECRET_KEY']);
+  assert.equal((await go(shop, ['--link', '--url', 'https://shop.test'], { secrets })).code, 0);
+  assert.equal((await go(shop, ['--wipe'], { secrets })).code, 0);
+  assert.equal(counts(shop, ['links']).links, 0);
+  // A copy already marked by the earlier script is not stuck either.
+  shop.env.DB.raw.exec("INSERT OR IGNORE INTO settings (k, v) VALUES ('handover_link_issued', '1')");
+  assert.equal((await go(shop, ['--wipe'], { secrets })).code, 0);
+});
+
 test('a legacy remote owner with no real orders is protected before any write', async () => {
   const shop = await triedShop();
   const read = queryOn(shop);
