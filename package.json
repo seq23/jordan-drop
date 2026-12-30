@@ -5,8 +5,8 @@
   "scripts": {
     "test": "node --test --test-reporter=dot test/*.test.js && node test/reading-report.js",
     "dev": "wrangler dev",
-    "preview": "wrangler d1 migrations apply jordan-drop --remote --preview && wrangler preview",
-    "deploy": "wrangler d1 migrations apply jordan-drop --remote && wrangler deploy"
+    "preview": "wrangler d1 migrations apply jordan-drop-preview --env preview --remote && wrangler deploy --env preview",
+    "deploy": "wrangler d1 migrations apply jordan-drop --remote && wrangler deploy --env=\"\""
   },
   "devDependencies": {
     "flesch-kincaid": "^2.0.1",

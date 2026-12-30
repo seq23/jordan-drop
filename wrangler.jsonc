@@ -12,11 +12,15 @@
   "ai": { "binding": "AI" },
   "triggers": { "crons": ["*/15 * * * *"] },
   "observability": { "enabled": true },
-  "previews": {
-    "d1_databases": [
-      { "binding": "DB", "database_name": "jordan-drop-preview", "database_id": "8a19bcb2-3222-4ab1-818c-0ece5b8aa3e8" }
-    ],
-    "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "jordan-drop-media-preview" }],
-    "ai": { "binding": "AI" }
+  "env": {
+    "preview": {
+      "workers_dev": true,
+      "triggers": { "crons": [] },
+      "d1_databases": [
+        { "binding": "DB", "database_name": "jordan-drop-preview", "database_id": "8a19bcb2-3222-4ab1-818c-0ece5b8aa3e8", "migrations_dir": "migrations" }
+      ],
+      "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "jordan-drop-media-preview" }],
+      "ai": { "binding": "AI" }
+    }
   }
 }
