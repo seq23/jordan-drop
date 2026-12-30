@@ -230,8 +230,9 @@ async function storefront(req, env, url, ctx) {
   }
 
   if (path === '/drop' || path === '/drop/stop') {
-    if (!(await allow(env, `drop:${clientIp(req)}`, 5, 60 * 60 * 1000))) return shop.drop({ ...base, error: 'Too many tries. Wait an hour, then try again.', status: 429 });
     const leaving = path === '/drop/stop';
+    const bucket = leaving ? 'drop-stop' : 'drop';
+    if (!(await allow(env, `${bucket}:${clientIp(req)}`, 5, 60 * 60 * 1000))) return shop.drop({ ...base, error: 'Too many tries. Wait an hour, then try again.', status: 429 });
     const phone = clip(form.get('phone'), 30);
     const r = leaving ? await stopDrop(env, phone)
       : await joinDrop(env, { name: form.get('name'), phone, agreed: form.get('agree') === '1', store: settings.store_name });

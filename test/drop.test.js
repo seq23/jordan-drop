@@ -56,6 +56,17 @@ test('one address cannot fill the list', async () => {
   assert.equal(list(shop).length, 5);
 });
 
+test('a shopper can stop after the join limit is reached', async () => {
+  const shop = makeShop();
+  for (let i = 0; i < 5; i += 1) assert.equal((await join(shop)).status, 200);
+  assert.equal((await join(shop)).status, 429);
+
+  const stop = await shop.req('/drop/stop', { form: { phone: '3125550142' }, anon: true });
+  assert.equal(stop.status, 200);
+  assert.ok(list(shop)[0].stopped_at);
+  assert.equal((await join(shop)).status, 429);
+});
+
 test('her page gives a text she sends herself, and no text button for a stopped number', async () => {
   const shop = makeShop();
   await join(shop);

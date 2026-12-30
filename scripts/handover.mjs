@@ -41,11 +41,12 @@ export const ALSO = {
 };
 
 export function readArgs(argv) {
-  const flags = { wipe: false, remote: false, link: false, url: '', also: [] };
+  const flags = { wipe: false, remote: false, link: false, url: '', also: [], mine: '' };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--wipe' || a === '--remote' || a === '--link') flags[a.slice(2)] = true;
     else if (a === '--url') flags.url = String(argv[++i] || '').replace(/\/+$/, '');
+    else if (a === '--my-sign-in') flags.mine = String(argv[++i] || '').trim().toLowerCase();
     else if (a === '--also') flags.also = String(argv[++i] || '').split(',').filter(Boolean);
     else throw new Error(`Unknown option ${a}`);
   }
@@ -67,6 +68,26 @@ export async function handover(flags, { query, secrets, out, time = Date.now }) 
   if (flags.wipe && real) {
     out(`STOPPED: this shop has ${real} real order${real === 1 ? '' : 's'}. Nothing was removed.`);
     return 2;
+  }
+  if (flags.wipe) {
+    const issued = await countOf(query, "SELECT COUNT(*) AS n FROM settings WHERE k = 'handover_link_issued'");
+    // Older handovers did not leave a marker, so a pending setup link also counts as one.
+    const pending = flags.remote && await countOf(query, `SELECT COUNT(*) AS n FROM links WHERE kind = 'setup' AND expires_at > ${time()}`);
+    if (issued || pending) {
+      out('STOPPED: a handover link already exists. Nothing was removed.');
+      return 2;
+    }
+    if (flags.remote) {
+      // A saved sign-in email is the owner's unless the person running this names it as their own.
+      const rows = await query("SELECT v FROM settings WHERE k = 'owner_email'");
+      if (!Array.isArray(rows)) throw new Error('The database did not answer with the sign-in email');
+      const saved = String(rows[0]?.v || '').trim().toLowerCase();
+      if (saved && saved !== flags.mine) {
+        out('STOPPED: a sign-in email is saved and may be the owner\'s. Nothing was removed.');
+        out('If it is the one you signed in with while trying the shop, and no setup link has gone to the owner, add --my-sign-in <that email>.');
+        return 2;
+      }
+    }
   }
   const lines = [...ALWAYS, ...flags.also.map((n) => ALSO[n])];
   out(`${flags.remote ? 'LIVE shop' : 'Local copy'}: ${flags.wipe ? 'removing' : 'dry run, nothing is removed'}. Real orders: ${real}.`);
@@ -104,11 +125,13 @@ export async function handover(flags, { query, secrets, out, time = Date.now }) 
     const made = await countOf(query, "SELECT COUNT(*) AS n FROM settings WHERE k = 'passcode_hash' AND v <> ''");
     const kind = made ? 'reset' : 'setup';
     const token = randomHex(32);
+    // Record the handover before issuing a link. The marker survives link use and replacement.
+    await query("INSERT OR IGNORE INTO settings (k, v) VALUES ('handover_link_issued', '1')");
     await query(`INSERT INTO links (token_hash, kind, expires_at) VALUES ('${await sha256(token)}', '${kind}', ${time() + LINK_LIFE[kind]})`);
     out(`${kind === 'setup' ? 'Setup link, works until her passcode is made' : 'Reset link, works once, for 1 hour'}. Send it to the owner only:`);
     out(`${flags.url}/admin/${kind}?key=${token}`);
   }
-  if (!flags.wipe) out('Nothing was removed. Add --wipe to remove what is listed.');
+  if (!flags.wipe) out('Nothing was removed.');
   return 0;
 }
 

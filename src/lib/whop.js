@@ -313,12 +313,18 @@ export async function pullWhop(env, at = now()) {
 
   const again = await all(env, "SELECT * FROM orders WHERE source = 'whop' AND status IN ('new','sent','shipped','delivered') AND paid_at > ?1 AND updated_at < ?2 ORDER BY updated_at ASC LIMIT ?3",
     at - 120 * DAY, at, RECHECK);
+  let failure = '';
   for (const have of again) {
     const one_ = await s.call(`/payments/${have.external_id}`);
-    if (!one_.ok) return note(false, one_.why);
+    if (!one_.ok) {
+      failure ||= one_.why;
+      await run(env, 'UPDATE orders SET updated_at = ?2 WHERE id = ?1', have.id, at);
+      continue;
+    }
     const { result } = await saveWhopOrder(env, one_.data, { at, ...found, have });
     if (result === 'same') await run(env, 'UPDATE orders SET updated_at = ?2 WHERE id = ?1', have.id, at);
   }
+  if (failure) return note(false, failure);
   return note(true, foreign ? 'Some sales were not in US dollars. Look for them in Whop.' : '');
 }
 
