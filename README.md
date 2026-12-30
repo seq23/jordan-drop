@@ -28,6 +28,12 @@ npm test
 
 2. Run `npm run deploy`. It runs the database migrations, then deploys.
 
+## Try a change before it goes live
+
+Run `npm run preview` (needs Wrangler 4.135.0 or later). It makes a Cloudflare Preview that has its own database (`jordan-drop-preview`) and its own picture bucket (`jordan-drop-media-preview`), so nothing you do there reaches the live shop. It has none of the live secrets, and the 15-minute job does not run there.
+
+Do not use `wrangler versions upload` to try a change: a version runs against the live database. Version links are switched off (`preview_urls` in `wrangler.jsonc`).
+
 ## Hidden from search
 
 Every page is sent with `noindex` until the variable `SHOW_IN_SEARCH` is `yes`.

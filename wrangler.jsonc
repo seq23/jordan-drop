@@ -3,12 +3,20 @@
   "name": "jordan-drop",
   "main": "src/index.js",
   "compatibility_date": "2026-11-01",
+  "preview_urls": false,
   "assets": { "directory": "./public/", "binding": "ASSETS" },
   "d1_databases": [
-    { "binding": "DB", "database_name": "jordan-drop", "database_id": "5512e74e-775e-46d5-9639-a92faa492a06", "migrations_dir": "migrations" }
+    { "binding": "DB", "database_name": "jordan-drop", "database_id": "5512e74e-775e-46d5-9639-a92faa492a06", "migrations_dir": "migrations", "preview_database_id": "8a19bcb2-3222-4ab1-818c-0ece5b8aa3e8" }
   ],
-  "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "jordan-drop-media" }],
+  "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "jordan-drop-media", "preview_bucket_name": "jordan-drop-media-preview" }],
   "ai": { "binding": "AI" },
   "triggers": { "crons": ["*/15 * * * *"] },
-  "observability": { "enabled": true }
+  "observability": { "enabled": true },
+  "previews": {
+    "d1_databases": [
+      { "binding": "DB", "database_name": "jordan-drop-preview", "database_id": "8a19bcb2-3222-4ab1-818c-0ece5b8aa3e8" }
+    ],
+    "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "jordan-drop-media-preview" }],
+    "ai": { "binding": "AI" }
+  }
 }
