@@ -1,5 +1,5 @@
 // The admin door and Home. Every screen behind it needs her passcode.
-import { html, page, redirect, settings as loadSettings, getSetting, setSetting, all, now, DAY } from '../lib/core.js';
+import { html, page, redirect, settings as loadSettings, getSetting, setSetting, all, now, DAY, readForm } from '../lib/core.js';
 import { getSession, endSession, sameOrigin, safeEqual } from '../lib/security.js';
 import { hidden } from '../pages/layout.js';
 import { door } from './door.js';
@@ -87,7 +87,7 @@ export async function admin(req, env, url, exec) {
   const ctx = { req, env, url, path, session, settings, origin: url.origin, mode: await modeOf(env), seg: path.split('/').slice(2), form: null, exec };
   if (req.method === 'POST') {
     if (!sameOrigin(req)) return new Response('Refused', { status: 403 });
-    ctx.form = await req.formData();
+    ctx.form = await readForm(req);
     if (!safeEqual(String(ctx.form.get('csrf') || ''), session.csrf)) return view(ctx, { title: 'Try again', active: '', status: 403, flash: 'This page was old. Go back, reload it and try again.', bad: true, body: html`<p><a class="btn" href="/admin">Home</a></p>` });
     if (path === '/admin/logout') return redirect('/admin/login', [await endSession(env, session)].filter(Boolean));
   }

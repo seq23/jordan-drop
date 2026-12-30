@@ -85,3 +85,7 @@ export const getSetting = async (env, k) => (await one(env, 'SELECT v FROM setti
 
 export const slugify = (s) => String(s).toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'item';
 export const clip = (s, n) => String(s ?? '').trim().slice(0, n);
+
+// A POST that is not a form (a bot's bare request, a cut-off upload) is the sender's mistake, not ours.
+export class NotAForm extends Error {}
+export const readForm = (req) => req.formData().catch(() => { throw new NotAForm(); });
