@@ -68,6 +68,17 @@ export async function handover(flags, { query, secrets, out, time = Date.now }) 
     out(`STOPPED: this shop has ${real} real order${real === 1 ? '' : 's'}. Nothing was removed.`);
     return 2;
   }
+  if (flags.wipe) {
+    const issued = await countOf(query, "SELECT COUNT(*) AS n FROM settings WHERE k = 'handover_link_issued'");
+    // Older handovers did not leave a marker. Protect both pending setup links and saved owner details.
+    const legacy = flags.remote && await countOf(query, `SELECT
+      (SELECT COUNT(*) FROM links WHERE kind = 'setup' AND expires_at > ${time()}) +
+      (SELECT COUNT(*) FROM settings WHERE k = 'owner_email' AND v <> '') AS n`);
+    if (issued || legacy) {
+      out('STOPPED: a handover link or owner details already exist. Nothing was removed.');
+      return 2;
+    }
+  }
   const lines = [...ALWAYS, ...flags.also.map((n) => ALSO[n])];
   out(`${flags.remote ? 'LIVE shop' : 'Local copy'}: ${flags.wipe ? 'removing' : 'dry run, nothing is removed'}. Real orders: ${real}.`);
   for (const line of lines) {
@@ -104,11 +115,13 @@ export async function handover(flags, { query, secrets, out, time = Date.now }) 
     const made = await countOf(query, "SELECT COUNT(*) AS n FROM settings WHERE k = 'passcode_hash' AND v <> ''");
     const kind = made ? 'reset' : 'setup';
     const token = randomHex(32);
+    // Record the handover before issuing a link. The marker survives link use and replacement.
+    await query("INSERT OR IGNORE INTO settings (k, v) VALUES ('handover_link_issued', '1')");
     await query(`INSERT INTO links (token_hash, kind, expires_at) VALUES ('${await sha256(token)}', '${kind}', ${time() + LINK_LIFE[kind]})`);
     out(`${kind === 'setup' ? 'Setup link, works until her passcode is made' : 'Reset link, works once, for 1 hour'}. Send it to the owner only:`);
     out(`${flags.url}/admin/${kind}?key=${token}`);
   }
-  if (!flags.wipe) out('Nothing was removed. Add --wipe to remove what is listed.');
+  if (!flags.wipe) out('Nothing was removed.');
   return 0;
 }
 

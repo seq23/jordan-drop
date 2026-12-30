@@ -25,8 +25,9 @@ Always removed: practice orders, reviews and emails, every saved key, every sign
 setup and reset links, ads, and the Shopify and Whop links on products. The Stripe secrets on the Worker are deleted
 and a new `ENCRYPTION_KEY` is set. Products stay.
 
-If the shop has even one real order it stops and removes nothing. If it says `NOT FINISHED` or `STOPPED`,
-fix what it names and run it again. It is safe to run twice.
+The wipe stops if there is a real order or the script has already issued a handover link.
+On the live shop, it also stops if there is a pending setup link or a saved owner email.
+If it says `NOT FINISHED`, resolve the reported issue before retrying. Issue the setup link after cleanup.
 
 ## 3. Send the setup link
 

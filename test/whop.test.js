@@ -299,6 +299,25 @@ test('a second look that fails is not reported as a good check', async () => {
   assert.equal(res.ok, false);
 });
 
+test('one unreadable saved Whop sale moves back and the next refund is applied', async () => {
+  const shop = await connected();
+  const first = Date.now();
+  await pull(shop, [pay({ id: 'pay_1' })], first);
+  await pull(shop, [pay({ id: 'pay_1' }), pay({ id: 'pay_2' })], first + 1);
+  const at = first + 1000;
+  const res = await whop({
+    'GET /payments': page([]),
+    'GET /payments/pay_1': () => ({ status: 404, body: {} }),
+    'GET /payments/pay_2': () => ok(pay({ id: 'pay_2', substatus: 'refunded' })),
+  }, () => pullWhop(shop.env, at));
+  assert.equal(res.ok, false);
+  assert.match(res.say, /Whop said no/);
+  const [unreadable, refunded] = saved(shop);
+  assert.equal(refunded.status, 'refunded');
+  assert.equal(unreadable.status, 'new');
+  assert.equal(unreadable.updated_at, at);
+});
+
 test('a busy day is read a few at a time, and nothing is passed over', async () => {
   const shop = await connected();
   const many = Array.from({ length: 9 }, (_, i) => pay({ id: `pay_${i + 1}` }));

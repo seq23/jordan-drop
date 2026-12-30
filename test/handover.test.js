@@ -103,8 +103,33 @@ test('one real order stops it: nothing is removed anywhere', async () => {
   assert.deepEqual(secrets.puts, []);
 });
 
+test('issuing a setup link blocks a later wipe before there are real orders', async () => {
+  const shop = makeShop();
+  const secrets = worker(['STRIPE_SECRET_KEY']);
+  assert.equal((await go(shop, ['--remote', '--link', '--url', 'https://shop.test'], { secrets })).code, 0);
+  const links = counts(shop, ['links']);
+  assert.equal((await go(shop, ['--remote', '--wipe'], { secrets })).code, 2);
+  assert.deepEqual(counts(shop, ['links']), links);
+  assert.deepEqual([...secrets.have], ['STRIPE_SECRET_KEY']);
+  assert.deepEqual(secrets.puts, []);
+});
+
+test('a legacy remote owner with no real orders is protected before any write', async () => {
+  const shop = await triedShop();
+  const read = queryOn(shop);
+  const query = (sql) => {
+    assert.match(sql, /^SELECT/);
+    return read(sql);
+  };
+  const secrets = worker(['STRIPE_SECRET_KEY']);
+  assert.equal((await go(shop, ['--remote', '--wipe'], { query, secrets })).code, 2);
+  assert.deepEqual([...secrets.have], ['STRIPE_SECRET_KEY']);
+  assert.deepEqual(secrets.puts, []);
+});
+
 test('a database that does not answer, or keeps the rows, is never reported as done', async () => {
   const shop = await triedShop();
+  shop.env.DB.raw.exec("DELETE FROM settings WHERE k = 'owner_email'");
   await assert.rejects(go(shop, ['--wipe'], { query: async () => { throw new Error('offline'); } }), /offline/);
   await assert.rejects(go(shop, ['--wipe'], { query: async () => [] }), /did not answer/);
   const read = queryOn(shop);
@@ -117,6 +142,7 @@ test('a database that does not answer, or keeps the rows, is never reported as d
 
 test('on the live shop it deletes the Stripe secrets and sets a new encryption key', async () => {
   const shop = await triedShop();
+  shop.env.DB.raw.exec("DELETE FROM settings WHERE k = 'owner_email'");
   const secrets = worker(['ENCRYPTION_KEY', 'HEALTH_KEY', 'STRIPE_SECRET_KEY', 'STRIPE_WEBHOOK_SECRET']);
   const r = await go(shop, ['--remote', '--wipe'], { secrets });
   assert.equal(r.code, 0);
@@ -129,6 +155,7 @@ test('on the live shop it deletes the Stripe secrets and sets a new encryption k
 
 test('a Stripe secret that will not delete means not finished', async () => {
   const shop = await triedShop();
+  shop.env.DB.raw.exec("DELETE FROM settings WHERE k = 'owner_email'");
   const secrets = worker(['STRIPE_SECRET_KEY'], { stuck: true });
   const r = await go(shop, ['--remote', '--wipe'], { secrets });
   assert.equal(r.code, 1);
