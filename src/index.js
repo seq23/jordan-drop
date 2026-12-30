@@ -1,4 +1,4 @@
-import { page, redirect, cookies, one, all, run, settings as loadSettings, json, now, clip, setSetting, getSetting, PIXEL_CSP } from './lib/core.js';
+import { page, redirect, cookies, one, all, run, settings as loadSettings, json, now, clip, setSetting, getSetting, PIXEL_CSP, readForm, NotAForm } from './lib/core.js';
 import { adTag, tagOrder, metaPixel, sendPurchase } from './lib/ads.js';
 import { priceBag, MAX_QTY } from './lib/money.js';
 import { sameOrigin, allow, clientIp, getSession, safeEqual } from './lib/security.js';
@@ -211,7 +211,7 @@ async function storefront(req, env, url, ctx) {
   }
 
   if (method !== 'POST') return new Response('Not allowed', { status: 405 });
-  const form = await req.formData();
+  const form = await readForm(req);
 
   if (path === '/bag/add' || path === '/bag/update') {
     const id = Number(form.get('id'));
@@ -338,6 +338,7 @@ async function handle(req, env, ctx) {
     if (url.pathname === '/admin' || url.pathname.startsWith('/admin/')) return await admin(req, env, url, ctx);
     return await forAds(env, req, url, await storefront(req, env, url, ctx));
   } catch (err) {
+    if (err instanceof NotAForm) return new Response('Send this as a form.', { status: 400 });
     console.log('error', url.pathname, err?.stack || String(err));
     return page('<meta name="viewport" content="width=device-width,initial-scale=1"><title>Oops</title><link rel="stylesheet" href="/style.css"><main class="wrap"><h1>Something went wrong</h1><p>Nothing was lost. Go back and try again in a minute.</p><p><a href="/">Back to the start</a></p></main>', { status: 500 });
   }

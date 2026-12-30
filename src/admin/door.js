@@ -1,6 +1,6 @@
 // The door: first-time setup by one-time link, sign in, and "Forgot passcode?".
 // Docs: cheatsheetseries.owasp.org/cheatsheets/Forgot_Password_Cheat_Sheet.html
-import { html, page, redirect, getSetting, setSetting, run } from '../lib/core.js';
+import { html, page, redirect, getSetting, setSetting, run, readForm } from '../lib/core.js';
 import { hasPasscode, setPasscode, checkPasscode, allow, clientIp, startSession, sameOrigin, linkWorks, takeLink, makeLink, clearLinks } from '../lib/security.js';
 import { emailReady, sendEmail } from '../lib/email.js';
 import { doorPage } from '../pages/layout.js';
@@ -98,7 +98,7 @@ export async function door(req, env, url, path, settings, exec) {
   if (posting && !sameOrigin(req)) return new Response('Refused', { status: 403 });
   const made = await hasPasscode(env);
   if (!made && path !== '/admin/setup') return redirect('/admin/setup');
-  const form = posting ? await req.formData() : null;
+  const form = posting ? await readForm(req) : null;
   const key = String((form ? form.get('key') : url.searchParams.get('key')) || '');
 
   if (path === '/admin/setup') {
