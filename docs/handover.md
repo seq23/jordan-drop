@@ -57,3 +57,17 @@ The Whop card asks for an "Admin" key. To give the key less, these are the permi
 The shop still runs in the builder's Cloudflare account. Moving it to the owner's own account is a separate job.
 
 Without `--remote`, the script works on the local copy of the database on your computer.
+
+## Open: prove Shopify on the owner's store
+
+Open since 26 Dec 2026. The Shopify tests use recorded replies, so no real Shopify store has been tried. A sentence on the privacy page shows only that the code is deployed, not that Shopify works.
+
+Once the owner has connected Shopify, check all three, and write the date next to each:
+
+| Step | What proves it | Proven on |
+| --- | --- | --- |
+| Open a live box (not an example) under Products and press **Put it on Shopify** | The box appears on the Shopify store | |
+| Place a paid order for that box on Shopify, then open Orders and press **Get Shopify orders now** | The order is listed with **From Shopify**, and the Shopify card says "Shopify checked" with today's date and no error | |
+| Open that order, add a tracking number and mark it shipped | The shop says "Shopify marked it shipped and emails the buyer." and Shopify shows the order as fulfilled with that number | |
+
+Use an order of your own, with your own email address: Shopify emails the buyer when it is marked shipped.
